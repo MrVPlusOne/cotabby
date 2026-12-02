@@ -32,4 +32,25 @@ final class SuggestionLengthPolicyTests: XCTestCase {
     func testLeadingWhitespaceSurvives() {
         XCTAssertEqual(SuggestionLengthPolicy.trimmed(" a b c d e f g h", minimum: 2, maximum: 4), " a b c d")
     }
+
+    /// Chinese has no spaces, so whitespace counting saw one word and never trimmed. Words are now
+    /// ICU-segmented, and a Chinese comma is a clause boundary like ",".
+    func testChineseIsCountedBySegmentedWordsAndEndsAtAClauseBoundary() {
+        XCTAssertEqual(
+            SuggestionLengthPolicy.trimmed("好的，没问题，我明天上午就把报告发给你", minimum: 2, maximum: 4),
+            "好的，没问题，"
+        )
+        let long = "我明天上午会把这份报告发给你然后我们下午再一起讨论一下细节"
+        let trimmed = SuggestionLengthPolicy.trimmed(long, minimum: 4, maximum: 7)
+        XCTAssertTrue(long.hasPrefix(trimmed))
+        XCTAssertLessThan(trimmed.count, long.count)
+    }
+
+    func testASpaceBetweenChineseCharactersEndsTheSuggestion() {
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed("不错的 虽然剧情有点复杂", minimum: 4, maximum: 7), "不错的")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed("你们。谢谢！  优化一下邮件内容", minimum: 4, maximum: 7), "你们。谢谢！")
+        // A leading space and spaces around Latin words are ordinary.
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" 好的", minimum: 1, maximum: 4), " 好的")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed("用 MLX 加速", minimum: 1, maximum: 7), "用 MLX 加速")
+    }
 }

@@ -12,13 +12,17 @@ import Foundation
 /// prefers it so the ghost ends where a reader would pause.
 enum SuggestionLengthPolicy {
     /// Punctuation after which a suggestion may end early inside the window.
-    private static let clauseBoundaries: Set<Character> = [",", ";", ":", ".", "!", "?", "\u{2014}", "\u{2013}"]
+    private static let clauseBoundaries: Set<Character> = [
+        ",", ";", ":", ".", "!", "?", "\u{2014}", "\u{2013}",
+        "\u{FF0C}", "\u{3001}", "\u{FF1B}", "\u{FF1A}", "\u{3002}", "\u{FF01}", "\u{FF1F}"
+    ]
 
     /// Returns `text` trimmed to at most `maximum` words (leading whitespace preserved). When at least
     /// `minimum` words fit before a clause boundary that lies inside the window, the text ends there.
     static func trimmed(_ text: String, minimum: Int, maximum: Int) -> String {
         guard maximum > 0 else { return text }
-        let words = wordRanges(in: text)
+        let text = endingAtSpaceBetweenChineseCharacters(text)
+        let words = SuggestionWords.ranges(in: text)
         guard words.count > maximum else {
             return text
         }
@@ -32,26 +36,32 @@ enum SuggestionLengthPolicy {
         return String(text[..<words[maximum - 1].upperBound])
     }
 
-    /// Ranges of the whitespace-separated words in `text`, in order.
-    private static func wordRanges(in text: String) -> [Range<String.Index>] {
-        var ranges: [Range<String.Index>] = []
-        var start: String.Index?
+    /// Chinese and Japanese prose puts no spaces between words or after its full-width punctuation.
+    /// When a model writes one between two such characters ("不错的 虽然剧情", "谢谢！  优化"), it is
+    /// starting a new clause where a comma belongs, or drifting into chat scaffolding, so the ghost
+    /// ends before the space. A space at the very start (a fresh word boundary) is kept.
+    private static func endingAtSpaceBetweenChineseCharacters(_ text: String) -> String {
+        var previous: Character?
         var index = text.startIndex
         while index < text.endIndex {
             let character = text[index]
-            if character.isWhitespace {
-                if let wordStart = start {
-                    ranges.append(wordStart..<index)
-                    start = nil
-                }
-            } else if start == nil {
-                start = index
+            let next = text.index(after: index)
+            if character == " ", let previous, SuggestionWords.isSpaceless(previous) || isFullWidthPunctuation(previous),
+               let following = text[next...].first(where: { $0 != " " }), SuggestionWords.isSpaceless(following) {
+                return String(text[..<index])
             }
-            index = text.index(after: index)
+            previous = character
+            index = next
         }
-        if let wordStart = start {
-            ranges.append(wordStart..<text.endIndex)
+        return text
+    }
+
+    /// CJK symbols and punctuation (`。`, `、`, `「`) and full-width forms (`，`, `！`, `？`).
+    private static func isFullWidthPunctuation(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else {
+            return false
         }
-        return ranges
+        return (0x3000...0x303F).contains(scalar.value) || (0xFF01...0xFF0F).contains(scalar.value)
+            || (0xFF1A...0xFF1F).contains(scalar.value)
     }
 }

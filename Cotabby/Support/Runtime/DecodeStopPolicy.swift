@@ -48,8 +48,9 @@ nonisolated enum DecodeStopPolicy {
         return SentenceBoundaryClassifier.endsSentence(accumulated) ? .sentenceBoundary : nil
     }
 
+    /// Counted as the ghost counts them, so Chinese text reaches the minimum and may stop at `。`.
     private static func wordCount(of text: String) -> Int {
-        text.split(whereSeparator: { $0.isWhitespace }).count
+        SuggestionWords.ranges(in: text).count
     }
 
     private static func containsScaffoldingStopMarker(_ text: String) -> Bool {

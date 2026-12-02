@@ -92,4 +92,14 @@ final class DecodeStopPolicyTests: XCTestCase {
             .sentenceBoundary
         )
     }
+
+    /// Whitespace counting made every Chinese completion one word, so the word-count minimum was never
+    /// met and decoding ran past `。` into the next sentence.
+    func test_verdict_chineseSentenceEndStopsOnceTheMinimumWordCountIsMet() {
+        XCTAssertEqual(
+            DecodeStopPolicy.verdict(accumulated: "我明天上午会把报告发给你。", tokensGenerated: 8, minimumWords: 4),
+            .sentenceBoundary
+        )
+        XCTAssertNil(DecodeStopPolicy.verdict(accumulated: "好的。", tokensGenerated: 2, minimumWords: 4))
+    }
 }
