@@ -196,15 +196,19 @@ enum SuggestionRequestFactory {
         }
 
         guard maxCharacters > 0, maxWords > 0 else { return "" }
-        let characterWindow = String(precedingText.suffix(maxCharacters))
+        // Cut on a stable grid (see `StableTextWindow`) so the window's start does not move
+        // with every keystroke in a long field and the cached prompt stays reusable.
+        let chunk = max(1, maxCharacters / 8)
+        let characterWindow = StableTextWindow.suffix(precedingText, keepingAtMost: maxCharacters, chunk: chunk)
         let words = characterWindow.split(whereSeparator: { $0.isWhitespace })
         guard words.count > maxWords else { return characterWindow }
 
-        // Substrings retain indices into the original string. Slice at the first retained word
-        // instead of joining words: paragraph breaks, list indentation, and the exact whitespace
-        // before the caret all carry meaning for continuation and token-boundary healing.
+        // Substrings retain indices into the original string. Slice rather than join words:
+        // paragraph breaks, list indentation, and the exact whitespace before the caret all carry
+        // meaning for continuation and token-boundary healing.
         let firstKeptWord = words[words.count - maxWords]
-        return String(characterWindow[firstKeptWord.startIndex...])
+        let wordCap = characterWindow.distance(from: firstKeptWord.startIndex, to: characterWindow.endIndex)
+        return StableTextWindow.suffix(characterWindow, keepingAtMost: wordCap, chunk: chunk)
     }
 
     private static func activeUserName(

@@ -17,6 +17,11 @@ enum BaseCompletionPromptRenderer {
     /// Total character budget for the preface plus caret prefix. The prefix arrives already windowed
     /// by `SuggestionRequestFactory`, so this mainly caps how much optional context rides along.
     static let defaultContextBudget = 6400
+    /// Grid steps for cutting the caret prefix and the screen text (see
+    /// `PromptSection.stableChunkCharacters`): when they overflow the budget, the prompt is rebuilt
+    /// about once per step of typing instead of on every keystroke.
+    static let prefixChunkCharacters = 1000
+    static let screenChunkCharacters = 500
 
     static func prompt(
         prefixText: String,
@@ -72,9 +77,13 @@ enum BaseCompletionPromptRenderer {
             sections.append(Self.contextSection("clipboard", "On the clipboard: \(clip)", priority: 35, maxChars: 400))
         }
         if let screen = Self.nonEmpty(visualContextSummary) {
-            sections.append(Self.contextSection(
+            // The prefix after it grows with every keystroke and takes budget first; a stable cut
+            // keeps the screen text from shrinking a character at a time.
+            var section = Self.contextSection(
                 "screen", "Nearby on screen: \(screen)", priority: screenPriority, maxChars: maxScreenCharacters
-            ))
+            )
+            section.stableChunkCharacters = Self.screenChunkCharacters
+            sections.append(section)
         }
         if let history = Self.historySection(historyExamples) {
             sections.append(history)
@@ -109,7 +118,8 @@ enum BaseCompletionPromptRenderer {
                 minChars: 1,
                 maxChars: max(1, prefixText.count),
                 truncation: .preserveEnd,
-                preservesWhitespace: true
+                preservesWhitespace: true,
+                stableChunkCharacters: Self.prefixChunkCharacters
             )
         )
 

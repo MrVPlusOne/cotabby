@@ -108,12 +108,17 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         }
     }
 
+    /// When the word budget drops old text, the window starts on a stable line boundary inside the
+    /// budget (see `StableTextWindow`) and keeps the separators and the caret end exactly.
     func test_truncatedPromptPrefix_preservesSeparatorsWhenWordBudgetDropsOldText() {
         // Sized from the shipped word budget so the window binds on words, not characters.
         let retainedText = String(repeating: "w\n\t", count: SuggestionConfiguration.standard.maxPrefixWords - 1) + "last  \n"
         let text = "discard this " + retainedText
         let prefix = SuggestionRequestFactory.truncatedPromptPrefix(from: text, configuration: .standard)
-        XCTAssertEqual(prefix, retainedText)
+        XCTAssertTrue(retainedText.hasSuffix(prefix))
+        XCTAssertTrue(prefix.hasPrefix("\t") || prefix.hasPrefix("w"), "starts just after a line break")
+        XCTAssertTrue(prefix.hasSuffix("w\n\tlast  \n"))
+        XCTAssertLessThanOrEqual(prefix.split(whereSeparator: \.isWhitespace).count, SuggestionConfiguration.standard.maxPrefixWords)
     }
 
     func test_truncatedPromptPrefix_characterWindowKeepsUnicodeAndTrailingWhitespace() {
@@ -567,8 +572,9 @@ final class SuggestionRequestFactoryTests: XCTestCase {
     }
 
     /// The same guarantee through the factory and the shipped configuration: a prompt filled to its
-    /// budget leaves the larger of the standing reserve and the request's whole decode free, plus the
-    /// safety margin. The fixture is one whitespace-free "word" to the prefix window with a uniform
+    /// budget leaves at least the larger of the standing reserve and the request's whole decode free,
+    /// plus the safety margin. The caret prefix is cut on a stable grid (`StableTextWindow`), so it
+    /// may leave up to two grid steps of the budget unused, never more. The fixture is one whitespace-free "word" to the prefix window with a uniform
     /// one estimated token per two characters, so the prefix alone fills any budget and the
     /// allocator's density-based cut lands exactly on it. That isolates the budget the factory
     /// passes from the allocator's rounding on uneven text.
@@ -598,11 +604,11 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             let freeTokens = contextWindow
                 - SuggestionConfiguration.llamaPromptSafetyMarginTokens
                 - TokenCountEstimator.estimate(request.prompt)
-            XCTAssertEqual(
-                freeTokens,
-                max(SuggestionConfiguration.llamaPromptOutputCeilingTokens, request.maxPredictionTokens),
-                "\(testCase.outputTokens) output tokens"
-            )
+            let reserved = max(SuggestionConfiguration.llamaPromptOutputCeilingTokens, request.maxPredictionTokens)
+            XCTAssertGreaterThanOrEqual(freeTokens, reserved, "\(testCase.outputTokens) output tokens")
+            // Two grid steps of characters at this fixture's two characters per token.
+            XCTAssertLessThanOrEqual(freeTokens, reserved + BaseCompletionPromptRenderer.prefixChunkCharacters,
+                                     "\(testCase.outputTokens) output tokens")
         }
     }
 

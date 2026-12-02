@@ -30,6 +30,24 @@ final class PromptSectionBudgetTests: XCTestCase {
         )
     }
 
+    /// The caret prefix is filled first, so each keystroke shrinks the room left for the screen text
+    /// before it. Cut exactly, the screen section changed with every keystroke, and the cached prompt
+    /// with it; a stable cut holds until the room shrinks past a grid step.
+    func test_allocate_stablePrefixLeavesTheScreenSectionUnchangedWhileTyping() {
+        let screen = String(repeating: "Inbox: Re: quarterly plan, budget review, team offsite. ", count: 20)
+        func keptScreen(typed: String) -> String? {
+            let prefix = PromptSection(name: "prefix", content: "Dear Ana,\n\n" + typed, priority: 100, minChars: 1,
+                maxChars: 10_000, truncation: .preserveEnd, preservesWhitespace: true)
+            var screenSection = section("screen", screen, priority: 45)
+            screenSection.stableChunkCharacters = 200
+            let kept = PromptSectionBudget.allocate([screenSection, prefix], totalChars: 900)
+            return kept.first { $0.name == "screen" }?.content
+        }
+        let typed = "Thanks for sending the plan. I read it this morning and"
+        let screens = Set((40...typed.count).map { keptScreen(typed: String(typed.prefix($0))) })
+        XCTAssertEqual(screens.count, 1, "the screen section must not change keystroke by keystroke")
+    }
+
     // MARK: - Character allocate
 
     /// Fill order is by priority, but survivors come back in input order so the renderer, not the

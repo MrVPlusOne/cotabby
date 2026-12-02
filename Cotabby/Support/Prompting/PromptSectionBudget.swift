@@ -34,6 +34,10 @@ struct PromptSection: Equatable, Sendable {
     /// Live editor text must retain its exact caret boundary. Reference notes normally trim their
     /// edges, but opting in keeps spaces and newlines meaningful and counts them against the budget.
     var preservesWhitespace = false
+    /// Cut on a stable grid of this many characters (`StableTextWindow`) instead of exactly, so the
+    /// cut does not move with each keystroke and invalidate the cached prompt after it. Nil cuts
+    /// exactly.
+    var stableChunkCharacters: Int?
 }
 
 enum PromptSectionBudget {
@@ -96,7 +100,14 @@ enum PromptSectionBudget {
     }
 
     private static func allocatedContent(for section: PromptSection, characterCap: Int) -> String {
-        let text = truncate(section.content, toChars: characterCap, mode: section.truncation)
+        let text: String
+        if let chunk = section.stableChunkCharacters {
+            text = section.truncation == .preserveEnd
+                ? StableTextWindow.suffix(section.content, keepingAtMost: characterCap, chunk: chunk)
+                : StableTextWindow.prefix(section.content, keepingAtMost: characterCap, chunk: chunk)
+        } else {
+            text = truncate(section.content, toChars: characterCap, mode: section.truncation)
+        }
         return section.preservesWhitespace ? text : text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
