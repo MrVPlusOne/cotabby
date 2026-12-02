@@ -425,6 +425,10 @@ extension SuggestionCoordinator {
                    let live = self.focusModel.snapshot.context {
                     self.statusIndicator?.show(.noSuggestion, in: live)
                 }
+                if self.workController.isCurrent(workID), self.state != .generating {
+                    let shown = self.state == .ready ? self.interactionState.activeSession?.remainingText : nil
+                    self.sampleCollector?.record(request, shownText: shown)
+                }
             } catch SuggestionClientError.cancelled {
                 if self.workController.isCurrent(workID) { self.clearTypingPrediction() }
                 return

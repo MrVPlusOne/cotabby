@@ -50,6 +50,8 @@ final class SuggestionCoordinator: ObservableObject {
     let overlayPresenter: SuggestionOverlayPresenter
     /// The model-status mark beside the field; nil where nothing draws it.
     let statusIndicator: (any SuggestionStatusIndicating)?
+    /// Optional collection of real writing for evaluation (`WritingSampleCollector`).
+    let sampleCollector: (any SuggestionSampleCollecting)?
     let logger: SuggestionDebugLogger
     /// Drives the typo gate before each prediction. Owned at app scope (constructed once in
     /// `CotabbyAppEnvironment`) so the underlying `NSSpellChecker` document tag persists across the
@@ -230,6 +232,7 @@ final class SuggestionCoordinator: ObservableObject {
         qualityMetricsStore: SuggestionQualityMetricsStore,
         historyProvider: (any SuggestionHistoryProviding)? = nil,
         statusIndicator: (any SuggestionStatusIndicating)? = nil,
+        sampleCollector: (any SuggestionSampleCollecting)? = nil,
         userDefaults: UserDefaults = .standard
     ) {
         let storedTotalTabAcceptedWordCount = userDefaults.integer(
@@ -255,6 +258,7 @@ final class SuggestionCoordinator: ObservableObject {
         self.qualityMetricsStore = qualityMetricsStore
         self.historyProvider = historyProvider
         self.statusIndicator = statusIndicator
+        self.sampleCollector = sampleCollector
         self.userDefaults = userDefaults
         settingsSnapshot = suggestionSettings.snapshot
         // These collaborators isolate "how overlay/logging works" from "when the coordinator

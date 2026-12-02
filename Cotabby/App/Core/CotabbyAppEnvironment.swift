@@ -309,7 +309,12 @@ final class CotabbyAppEnvironment {
             spellingLanguageResolver: SpellingLanguageResolver(),
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore,
-            statusIndicator: statusIndicatorController
+            statusIndicator: statusIndicatorController,
+            sampleCollector: WritingSampleCollector(
+                focusPublisher: focusModel.snapshotPublisher,
+                directory: WritingSampleCollector.defaultDirectory(),
+                modelName: { [weak runtimeModel] in runtimeModel?.selectedModelFilename }
+            )
         )
 
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,

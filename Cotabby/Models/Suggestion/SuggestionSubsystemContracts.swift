@@ -298,3 +298,10 @@ protocol SuggestionStatusIndicating: AnyObject {
     func show(_ status: GenerationStatus, in context: FocusedInputSnapshot)
     func hide()
 }
+
+/// Receives each finished suggestion request so real writing can be collected for evaluation
+/// (`WritingSampleCollector`).
+@MainActor
+protocol SuggestionSampleCollecting: AnyObject {
+    func record(_ request: SuggestionRequest, shownText: String?)
+}
