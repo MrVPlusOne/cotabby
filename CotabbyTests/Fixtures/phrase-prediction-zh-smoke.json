@@ -1,0 +1,301 @@
+{
+ "version": 2,
+ "language": "zh",
+ "provenance": "Synthetic Simplified Chinese writing scenarios written for a small Chinese smoke evaluation. No captured user text.",
+ "phrases": [
+  {
+   "id": "zh-conversation-00",
+   "category": "conversation",
+   "text": "这周六我会回家吃饭，大概中午到。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "WeChat",
+    "bundleIdentifier": "com.tencent.xinWeChat",
+    "windowTitle": "妈妈",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "妈妈：周末回家吃饭吗？你爸买了很多螃蟹，说你最喜欢吃。天气预报说周六会下雨，记得带伞。"
+   }
+  },
+  {
+   "id": "zh-conversation-01",
+   "category": "conversation",
+   "text": "我觉得挺好看的，特别是最后半个小时。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "WeChat",
+    "bundleIdentifier": "com.tencent.xinWeChat",
+    "windowTitle": "小林",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "我：昨天去看了。\n小林：昨天的电影怎么样？我听说结局很出人意料，你觉得值得去电影院看吗？"
+   }
+  },
+  {
+   "id": "zh-conversation-02",
+   "category": "conversation",
+   "text": "我会准时参加下周二的家长会，谢谢您的通知。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Messages",
+    "bundleIdentifier": "com.apple.MobileSMS",
+    "windowTitle": "王老师",
+    "fieldPlaceholder": "",
+    "documentPrefix": "王老师您好，",
+    "screenText": "一年级二班家长群（42人）\n王老师：下周二的家长会改到下午四点，地点在三楼会议室，请各位家长准时参加。"
+   }
+  },
+  {
+   "id": "zh-work-03",
+   "category": "work",
+   "text": "评测结果已经出来了，我正在分析准确率下降的原因。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Microsoft Teams",
+    "bundleIdentifier": "com.microsoft.teams2",
+    "windowTitle": "项目讨论",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "张伟：评测结果出来了吗？新模型在数学题上的准确率好像比上一版低了两个点，需要查一下原因。"
+   }
+  },
+  {
+   "id": "zh-work-04",
+   "category": "work",
+   "text": "我会在周五之前把下个季度的工作计划发给您。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Outlook",
+    "bundleIdentifier": "com.microsoft.Outlook",
+    "windowTitle": "回复：季度计划",
+    "fieldPlaceholder": "",
+    "documentPrefix": "李经理，你好：\n\n",
+    "screenText": "李经理：请在周五之前把下个季度的工作计划发给我，包括主要目标、时间安排和需要的资源。"
+   }
+  },
+  {
+   "id": "zh-work-05",
+   "category": "work",
+   "text": "我把批次大小调小一半，然后重新提交训练任务。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Slack",
+    "bundleIdentifier": "com.tinyspeck.slackmacgap",
+    "windowTitle": "#training",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "#training 频道 · 今天 14:32\n陈静：训练任务又挂了，日志里显示显存不够，是不是批次设得太大了？"
+   }
+  },
+  {
+   "id": "zh-technology-06",
+   "category": "technology",
+   "text": "你可以试试用 MLX 或者 PyTorch 的 MPS 后端来加速矩阵乘法。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Google Chrome",
+    "bundleIdentifier": "com.google.Chrome",
+    "windowTitle": "技术论坛 - 回复",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "问题：为什么我的 Python 程序在 Mac 上运行很慢？用的是 M4 芯片，程序主要做矩阵乘法，没有用到 GPU。"
+   }
+  },
+  {
+   "id": "zh-technology-07",
+   "category": "technology",
+   "text": "今天先安装开发工具，明天再迁移旧电脑上的文件。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Notes",
+    "bundleIdentifier": "com.apple.Notes",
+    "windowTitle": "新电脑设置",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "待办：安装 Homebrew、配置 Git、下载 Xcode、迁移旧电脑上的文件和密码。"
+   }
+  },
+  {
+   "id": "zh-technology-08",
+   "category": "technology",
+   "text": "您可以先把旧照片备份到电脑上，再把手机里的删掉。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "WeChat",
+    "bundleIdentifier": "com.tencent.xinWeChat",
+    "windowTitle": "爸爸",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "新电脑设置 · 最后编辑于今天上午\n爸爸：手机总是提示存储空间不足，照片也传不上去，你帮我看看怎么办？"
+   }
+  },
+  {
+   "id": "zh-science-09",
+   "category": "science",
+   "text": "红移现象说明遥远的星系正在离我们越来越远。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Notes",
+    "bundleIdentifier": "com.apple.Notes",
+    "windowTitle": "读书笔记",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "读书笔记 · 物理与宇宙 · 第 12 篇\n《时间简史》第三章：宇宙在膨胀，遥远星系发出的光的波长被拉长，这就是红移现象。"
+   }
+  },
+  {
+   "id": "zh-science-10",
+   "category": "science",
+   "text": "因为短波长的蓝光更容易被大气中的分子散射。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Google Chrome",
+    "bundleIdentifier": "com.google.Chrome",
+    "windowTitle": "知乎 - 写回答",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "知乎 · 物理学话题 · 1,203 个回答\n问题：为什么天空是蓝色的，而日落时却是红色的？光的散射和波长有什么关系？"
+   }
+  },
+  {
+   "id": "zh-science-11",
+   "category": "science",
+   "text": "本周实验会用到浓硫酸，请大家务必注意安全。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Outlook",
+    "bundleIdentifier": "com.microsoft.Outlook",
+    "windowTitle": "实验安排",
+    "fieldPlaceholder": "",
+    "documentPrefix": "各位同学：\n\n",
+    "screenText": "实验室通知：本周的化学实验需要提前预习，实验中会用到浓硫酸，请务必佩戴护目镜和手套。"
+   }
+  },
+  {
+   "id": "zh-entertainment-12",
+   "category": "entertainment",
+   "text": "今晚八点我可以，不过只能玩到十点左右。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "WeChat",
+    "bundleIdentifier": "com.tencent.xinWeChat",
+    "windowTitle": "游戏群",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "游戏群（5人） · 晚上 7:15\n阿强：今晚八点开黑吗？新赛季刚开始，排位分数重置了，正好一起冲分。"
+   }
+  },
+  {
+   "id": "zh-entertainment-13",
+   "category": "entertainment",
+   "text": "特效非常震撼，剧情比前两部更加紧凑。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Google Chrome",
+    "bundleIdentifier": "com.google.Chrome",
+    "windowTitle": "豆瓣 - 写短评",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "电影：《流浪地球3》 导演：郭帆 评分：8.6 片长：173 分钟 类型：科幻 / 冒险"
+   }
+  },
+  {
+   "id": "zh-entertainment-14",
+   "category": "entertainment",
+   "text": "要的，我们明天早上九点五十就准备好。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Messages",
+    "bundleIdentifier": "com.apple.MobileSMS",
+    "windowTitle": "小雨",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "小雨 · 今天 下午 3:08\n小雨：周杰伦的演唱会门票明天上午十点开抢，你要不要一起抢？听说很难抢到。"
+   }
+  },
+  {
+   "id": "zh-everyday-15",
+   "category": "everyday",
+   "text": "请问周四停水的时候，地下车库会受影响吗？",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "WeChat",
+    "bundleIdentifier": "com.tencent.xinWeChat",
+    "windowTitle": "物业",
+    "fieldPlaceholder": "",
+    "documentPrefix": "您好，",
+    "screenText": "幸福里小区物业服务 · 公告\n物业通知：本周四上午九点到下午五点小区停水，请业主提前做好储水准备。"
+   }
+  },
+  {
+   "id": "zh-everyday-16",
+   "category": "everyday",
+   "text": "下班以后先去超市，再顺路去药店买感冒药。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Notes",
+    "bundleIdentifier": "com.apple.Notes",
+    "windowTitle": "购物清单",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "购物清单 · 共享给：家人\n超市：鸡蛋、牛奶、西红柿、面条、洗衣液。药店：感冒药、创可贴。"
+   }
+  },
+  {
+   "id": "zh-everyday-17",
+   "category": "everyday",
+   "text": "家里没人，麻烦您帮我放到快递柜里，谢谢。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Messages",
+    "bundleIdentifier": "com.apple.MobileSMS",
+    "windowTitle": "快递",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "快递 · 中通 · 今天 上午 11:20\n快递员：您好，您的包裹已经到小区门口了，家里有人吗？没人的话我放快递柜。"
+   }
+  },
+  {
+   "id": "zh-travel-18",
+   "category": "travel",
+   "text": "我想把入住日期改到十二月二十一日，退房日期不变。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Outlook",
+    "bundleIdentifier": "com.microsoft.Outlook",
+    "windowTitle": "酒店预订确认",
+    "fieldPlaceholder": "",
+    "documentPrefix": "您好，\n\n",
+    "screenText": "订单信息：上海外滩华尔道夫酒店，豪华大床房，入住 12 月 20 日，退房 12 月 23 日，共 3 晚。"
+   }
+  },
+  {
+   "id": "zh-travel-19",
+   "category": "travel",
+   "text": "我觉得可以，我们先订机票，再一起看酒店。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "WeChat",
+    "bundleIdentifier": "com.tencent.xinWeChat",
+    "windowTitle": "家庭群",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "家庭群（6人） · 昨天 晚上 9:41\n姐姐：春节我们去云南玩吧？丽江和大理都很漂亮，机票现在买还比较便宜。"
+   }
+  },
+  {
+   "id": "zh-travel-20",
+   "category": "travel",
+   "text": "兵马俑非常值得去，建议请一个讲解员。",
+   "scenario": {
+    "kind": "message",
+    "applicationName": "Google Chrome",
+    "bundleIdentifier": "com.google.Chrome",
+    "windowTitle": "携程 - 点评",
+    "fieldPlaceholder": "",
+    "documentPrefix": "",
+    "screenText": "行程：北京 → 西安，高铁 G87，二等座，历时 4 小时 30 分，景点：兵马俑、大雁塔、回民街。"
+   }
+  }
+ ]
+}

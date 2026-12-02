@@ -177,6 +177,25 @@ final class PhrasePredictionScoringTests: XCTestCase {
         XCTAssertEqual(words, ["hi", "there", "state-of-the-art", "don\u{2019}t", "dash", "東京に行く"])
     }
 
+    /// Chinese has no spaces, so a clause must be segmented into words, and a suggestion counts as
+    /// right when it starts with the expected word however the model's own text would segment.
+    func testChinesePhrasesAreSegmentedAndScoredByPrefix() {
+        let text = "我会准时参加家长会"
+        let words = PhrasePredictionScorer.wordRanges(in: text).map { String(text[$0]) }
+        XCTAssertGreaterThan(words.count, 2)
+        XCTAssertEqual(words.joined(), text)
+        let point = PhrasePredictionScorer.Checkpoint(
+            wordIndex: 1, typedCharacters: 0, prefix: "我会", typedWordPrefix: "", expectedWord: "准时")
+        XCTAssertTrue(PhrasePredictionScorer.isCorrect(shown: "准时参加", at: point))
+        XCTAssertTrue(PhrasePredictionScorer.isCorrect(shown: "准时", at: point))
+        for wrong in ["准", " 准时", "按时参加", ""] {
+            XCTAssertFalse(PhrasePredictionScorer.isCorrect(shown: wrong, at: point), wrong)
+        }
+        let midword = PhrasePredictionScorer.Checkpoint(
+            wordIndex: 1, typedCharacters: 1, prefix: "我会准", typedWordPrefix: "准", expectedWord: "准时")
+        XCTAssertTrue(PhrasePredictionScorer.isCorrect(shown: "时参加", at: midword))
+    }
+
     func testContractionsHyphensNumbersAndUnicodeRemainWholeWords() {
         let text = "We don't need twenty-one café tables in 2026."
         let words = PhrasePredictionScorer.wordRanges(in: text).map { String(text[$0]) }

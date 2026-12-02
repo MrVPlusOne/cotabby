@@ -31,6 +31,13 @@ DERIVED = ROOT / "build/DerivedData"
 BASELINES = ROOT / "benchmarks/phrase-prediction"
 CATEGORIES = ("conversation", "science", "entertainment", "work", "technology", "everyday", "travel")
 WORD = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*", re.UNICODE)
+HAN = re.compile(r"[\u3400-\u9fff]")
+
+
+def words(text):
+    """Words for counting and leak checks. Chinese is segmented by Swift (NLTokenizer) at replay
+    time; here each Han character stands in for a word, so Chinese counts are approximate."""
+    return [w for token in WORD.findall(text) for w in (list(token) if HAN.search(token) else [token])]
 SAMPLING_FIELDS = {
     "temperature": ("temperature", "COTABBY_PHRASE_TEMPERATURE"),
     "repetition_penalty": ("repetitionPenalty", "COTABBY_PHRASE_REPETITION_PENALTY"),
@@ -97,7 +104,7 @@ def read_selection(args):
     canonical = not getattr(args, "corpus", None)
     corpus = json.loads(corpus_path.read_text())
     phrases = corpus["phrases"]
-    if (corpus["version"] != 2 or corpus["language"] != "en"
+    if (corpus["version"] != 2 or corpus["language"] not in (("en",) if canonical else ("en", "zh"))
             or not corpus.get("provenance")
             or not phrases
             or (canonical and len(phrases) != 1337)
@@ -105,12 +112,12 @@ def read_selection(args):
             or len({p["text"].strip().lower() for p in phrases}) != len(phrases)
             or not set(p["category"] for p in phrases).issubset(CATEGORIES)
             or (canonical and collections.Counter(p["category"] for p in phrases) != dict.fromkeys(CATEGORIES, 191))
-            or any(not p["id"] or p["text"] != p["text"].strip() or len(WORD.findall(p["text"])) < 3 for p in phrases)):
+            or any(not p["id"] or p["text"] != p["text"].strip() or len(words(p["text"])) < 3 for p in phrases)):
         raise ValueError("Invalid corpus: expected 1337 unique phrases, 191 per category, at least three words each")
     screens = [p.get("scenario", {}).get("screenText", "") for p in phrases]
     if len(set(screens)) != len(phrases) or any(len(screen) < 40 or len(screen) > 4000 for screen in screens):
         raise ValueError("Every phrase requires a distinct bounded screen scenario")
-    folded = lambda text: " ".join(WORD.findall(text.lower()))
+    folded = lambda text: " ".join(words(text.lower()))
     for phrase in phrases:
         scene = phrase["scenario"]
         if not all(scene.get(key) for key in ("applicationName", "bundleIdentifier", "kind")):
@@ -145,8 +152,8 @@ def checkpoint_counts(phrases, mode, context):
     """Share the workload denominator between planning and live progress."""
     counts = collections.Counter()
     for phrase in phrases:
-        words = WORD.findall(phrase["text"])[1:]
-        counts[phrase["category"]] += (len(words) if mode == "word" else sum(map(len, words))) * (2 if context == "paired" else 1)
+        scored = words(phrase["text"])[1:]
+        counts[phrase["category"]] += (len(scored) if mode == "word" else sum(map(len, scored))) * (2 if context == "paired" else 1)
     return counts
 
 

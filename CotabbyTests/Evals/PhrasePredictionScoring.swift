@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// The benchmark's immutable input boundary. The runner reads this checked-in corpus once;
 /// neither generated suggestions nor user writing can modify the reference phrases.
@@ -33,7 +34,8 @@ struct PhrasePredictionCorpus: Codable {
         func require(_ condition: Bool, _ message: String) throws {
             if !condition { throw ValidationError.invalid(message) }
         }
-        try require(version == 2 && language == "en", "Unsupported corpus version or language")
+        try require(version == 2 && (language == "en" || (!canonical && language == "zh")),
+                    "Unsupported corpus version or language")
         try require(!provenance.isEmpty, "Corpus provenance is required")
         try require(!phrases.isEmpty, "Empty corpus")
         if canonical { try require(phrases.count == 1337, "Expected exactly 1337 phrases") }
@@ -104,6 +106,10 @@ enum PhrasePredictionScorer {
     }
 
     static func wordRanges(in text: String) -> [Range<String.Index>] {
+        // Chinese has no spaces between words, so the regex would treat a whole clause as one word.
+        if isChinese(text) {
+            return segmentedWordRanges(in: text)
+        }
         // Internal apostrophes and hyphens belong to words: don't == dont is NOT a match.
         // NSRegularExpression speaks UTF-16; Range(_:in:) safely maps back to Swift graphemes.
         return wordPattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
@@ -140,8 +146,31 @@ enum PhrasePredictionScorer {
     }
 
     static func isCorrect(shown: String?, at checkpoint: Checkpoint) -> Bool {
+        // A Chinese suggestion is right when it starts with the expected word. Segmenting the
+        // suggestion on its own can split it differently from the reference ("我会" vs "我"),
+        // which would count correct continuations as misses.
+        if isChinese(checkpoint.expectedWord) {
+            guard let shown else { return false }
+            return fold(checkpoint.typedWordPrefix + shown).hasPrefix(fold(checkpoint.expectedWord))
+        }
         guard let predicted = predictedWord(shown: shown, at: checkpoint) else { return false }
         return fold(predicted) == fold(checkpoint.expectedWord)
+    }
+
+    /// Han characters without kana. Japanese keeps the regex path, which treats a kana-joined
+    /// run as one word.
+    static func isChinese(_ text: String) -> Bool {
+        let scalars = text.unicodeScalars
+        return scalars.contains { $0.properties.isIdeographic }
+            && !scalars.contains { (0x3040...0x30FF).contains($0.value) }
+    }
+
+    /// Dictionary-based word segmentation for Chinese (and the Latin words mixed into it).
+    private static func segmentedWordRanges(in text: String) -> [Range<String.Index>] {
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = text
+        tokenizer.setLanguage(.simplifiedChinese)
+        return tokenizer.tokens(for: text.startIndex..<text.endIndex)
     }
 
     private static func fold(_ word: String) -> String {
