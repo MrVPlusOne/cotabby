@@ -156,12 +156,12 @@ final class BundledRuntimeLocatorTests: XCTestCase {
     }
 
     func test_resolve_usesExplicitRuntimeDirectoryPathAndCatalogDisplayName() throws {
-        let dir = try makeTemporaryRuntimeDirectory(ggufFilenames: ["gemma-4-E2B.i1-Q6_K.gguf"])
+        let dir = try makeTemporaryRuntimeDirectory(ggufFilenames: ["Qwen3.5-4B-Base.i1-Q5_K_M.gguf"])
         let config = makeConfig(runtimePath: dir.path, preferred: [])
         let locator = BundledRuntimeLocator()
 
         let resolved = try locator.resolve(configuration: config, selectedModelFilename: nil)
-        XCTAssertEqual(resolved.modelFileURL.lastPathComponent, "gemma-4-E2B.i1-Q6_K.gguf")
+        XCTAssertEqual(resolved.modelFileURL.lastPathComponent, "Qwen3.5-4B-Base.i1-Q5_K_M.gguf")
         // Known catalog files resolve to their product name rather than the raw filename.
         XCTAssertEqual(resolved.modelDisplayName, "tabby-2-base")
     }

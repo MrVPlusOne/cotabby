@@ -128,11 +128,11 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
         case .quick:
             return "Qwen3.5-0.8B-Base.i1-Q6_K.gguf"
         case .everyday:
-            return "gemma-4-E2B.i1-Q6_K.gguf"
+            return "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"
         case .powerful:
             return "gemma-4-E4B.i1-Q4_K_M.gguf"
         case .custom:
-            return "gemma-4-E2B.i1-Q6_K.gguf"
+            return "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"
         }
     }
 }

@@ -95,8 +95,8 @@ If your Mac supports Apple Intelligence, that's the easiest place to start. Othe
 | Model          | Size    | Good for                          |
 | -------------- | ------- | --------------------------------- |
 | `tabby-2-nano` | ~0.8 GB | Older or low-memory Macs; fastest |
-| `tabby-2-mini` | ~1.4 GB | A solid everyday balance          |
-| `tabby-2-base` | ~4.5 GB | Higher-quality suggestions        |
+| `tabby-2-mini` | ~1.6 GB | Fast, good for most writing       |
+| `tabby-2-base` | ~3.1 GB | Best balance (default)            |
 | `tabby-2-pro`  | ~5.0 GB | Best quality                      |
 
 Download any of them straight from Cotabby's menu bar.
@@ -111,8 +111,8 @@ Under the hood, the Open Source engine runs local GGUF *base* models in-process 
 | Model          | File                             | Size    | Source                                                                       |
 | -------------- | -------------------------------- | ------- | ---------------------------------------------------------------------------- |
 | `tabby-2-nano` | `Qwen3.5-0.8B-Base.i1-Q6_K.gguf` | ~0.8 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-0.8B-Base-i1-GGUF) |
-| `tabby-2-mini` | `Qwen3.5-2B-Base.i1-Q4_K_M.gguf` | ~1.4 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF)   |
-| `tabby-2-base` | `gemma-4-E2B.i1-Q6_K.gguf`       | ~4.5 GB | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E2B-i1-GGUF)       |
+| `tabby-2-mini` | `Qwen3.5-2B-Base.i1-Q6_K.gguf`   | ~1.6 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-2B-Base-i1-GGUF)   |
+| `tabby-2-base` | `Qwen3.5-4B-Base.i1-Q5_K_M.gguf` | ~3.1 GB | [Hugging Face](https://huggingface.co/mradermacher/Qwen3.5-4B-Base-i1-GGUF)   |
 | `tabby-2-pro`  | `gemma-4-E4B.i1-Q4_K_M.gguf`     | ~5.0 GB | [Hugging Face](https://huggingface.co/mradermacher/gemma-4-E4B-i1-GGUF)       |
 
 **Bring your own model.** Any GGUF small enough to run on-device works. Drop a `.gguf` file into Cotabby's models folder and refresh the model list from the menu bar. Browse the [unsloth GGUF collection](https://huggingface.co/unsloth) for more variants — smaller quants (`Q3_K_M`, `Q4_K_S`) trade quality for size; larger models give better completions at the cost of memory and per-token latency.

@@ -90,9 +90,9 @@ enum RuntimeModelCatalog {
         switch filename {
         case "Qwen3.5-0.8B-Base.i1-Q6_K.gguf":
             return "tabby-2-nano"
-        case "Qwen3.5-2B-Base.i1-Q4_K_M.gguf":
+        case "Qwen3.5-2B-Base.i1-Q6_K.gguf":
             return "tabby-2-mini"
-        case "gemma-4-E2B.i1-Q6_K.gguf":
+        case "Qwen3.5-4B-Base.i1-Q5_K_M.gguf":
             return "tabby-2-base"
         case "gemma-4-E4B.i1-Q4_K_M.gguf":
             return "tabby-2-pro"
@@ -108,7 +108,10 @@ enum RuntimeModelCatalog {
     }
 
     /// Canonical downloadable base GGUF models for Cotabby 2's base-model continuation path.
-    /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos. `expectedSizeBytes` and
+    /// Qwen3.5 / Gemma base checkpoints from mradermacher's i1 GGUF repos. Qwen3.5 4B is the
+    /// balanced tier: on the phrase benchmark (140 English and 21 Chinese sentences, with screen
+    /// text) it led Gemma 4 E4B in English and tied it in Chinese, at about 180 ms on an M4 Max.
+    /// Qwen3.5 2B runs at 6 bits, which measured better than 4 bits for that model. `expectedSizeBytes` and
     /// `sha256` stay nil pending CDN-header capture; the download manager skips size/hash
     /// validation when they are nil. Old instruct GGUFs are intentionally no longer listed.
     static let downloadableModels: [DownloadableRuntimeModel] = [
@@ -119,16 +122,16 @@ enum RuntimeModelCatalog {
             approximateSizeInGigabytes: 0.8
         ),
         DownloadableRuntimeModel(
-            filename: "Qwen3.5-2B-Base.i1-Q4_K_M.gguf",
-            displayName: displayName(for: "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
-            downloadURL: hfURL("mradermacher/Qwen3.5-2B-Base-i1-GGUF", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
-            approximateSizeInGigabytes: 1.4
+            filename: "Qwen3.5-2B-Base.i1-Q6_K.gguf",
+            displayName: displayName(for: "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
+            downloadURL: hfURL("mradermacher/Qwen3.5-2B-Base-i1-GGUF", "Qwen3.5-2B-Base.i1-Q6_K.gguf"),
+            approximateSizeInGigabytes: 1.6
         ),
         DownloadableRuntimeModel(
-            filename: "gemma-4-E2B.i1-Q6_K.gguf",
-            displayName: displayName(for: "gemma-4-E2B.i1-Q6_K.gguf"),
-            downloadURL: hfURL("mradermacher/gemma-4-E2B-i1-GGUF", "gemma-4-E2B.i1-Q6_K.gguf"),
-            approximateSizeInGigabytes: 4.5
+            filename: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
+            displayName: displayName(for: "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"),
+            downloadURL: hfURL("mradermacher/Qwen3.5-4B-Base-i1-GGUF", "Qwen3.5-4B-Base.i1-Q5_K_M.gguf"),
+            approximateSizeInGigabytes: 3.1
         ),
         DownloadableRuntimeModel(
             filename: "gemma-4-E4B.i1-Q4_K_M.gguf",
@@ -152,8 +155,8 @@ struct LlamaRuntimeConfiguration: Equatable, Sendable {
     static let `default` = LlamaRuntimeConfiguration(
         runtimeDirectoryPath: nil,
         preferredModelNames: [
-            "gemma-4-E2B.i1-Q6_K.gguf",
-            "Qwen3.5-2B-Base.i1-Q4_K_M.gguf",
+            "Qwen3.5-4B-Base.i1-Q5_K_M.gguf",
+            "Qwen3.5-2B-Base.i1-Q6_K.gguf",
             "Qwen3.5-0.8B-Base.i1-Q6_K.gguf",
             "gemma-4-E4B.i1-Q4_K_M.gguf"
         ],

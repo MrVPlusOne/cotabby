@@ -32,12 +32,12 @@ final class LlamaRuntimeModelsTests: XCTestCase {
     func test_runtimeModelCatalogMapsKnownNamesAndLeavesCustomNamesAlone() {
         let expectations: [(filename: String, displayName: String)] = [
             ("Qwen3.5-0.8B-Base.i1-Q6_K.gguf", "tabby-2-nano"),
-            ("Qwen3.5-2B-Base.i1-Q4_K_M.gguf", "tabby-2-mini"),
-            ("gemma-4-E2B.i1-Q6_K.gguf", "tabby-2-base"),
+            ("Qwen3.5-2B-Base.i1-Q6_K.gguf", "tabby-2-mini"),
+            ("Qwen3.5-4B-Base.i1-Q5_K_M.gguf", "tabby-2-base"),
             ("gemma-4-E4B.i1-Q4_K_M.gguf", "tabby-2-pro"),
-            // Retired models fall back to their raw filename like any unknown local GGUF. The 4B Qwen
-            // base was dropped when the catalog moved to the nano/mini/base/pro four-tier lineup.
-            ("Qwen3.5-4B-Base.i1-Q4_K_M.gguf", "Qwen3.5-4B-Base.i1-Q4_K_M.gguf"),
+            // Retired models fall back to their raw filename like any unknown local GGUF.
+            ("gemma-4-E2B.i1-Q6_K.gguf", "gemma-4-E2B.i1-Q6_K.gguf"),
+            ("Qwen3.5-2B-Base.i1-Q4_K_M.gguf", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
             ("Qwen3.5-0.8B-Q4_K_M.gguf", "Qwen3.5-0.8B-Q4_K_M.gguf"),
             ("gemma-3-1b-it-Q4_K_M.gguf", "gemma-3-1b-it-Q4_K_M.gguf"),
             ("custom-local-model.gguf", "custom-local-model.gguf")
