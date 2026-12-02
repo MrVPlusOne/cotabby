@@ -5,6 +5,9 @@ import SwiftUI
 /// Owns the one "Recent Completions" window, reusing it when opened again from the menu.
 @MainActor
 final class CompletionLogWindowCoordinator: NSObject, NSWindowDelegate {
+    // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
+    nonisolated deinit {}
+
     private let store: CompletionLogStore
     private let replayer: CompletionReplayer
     private var windowController: NSWindowController?

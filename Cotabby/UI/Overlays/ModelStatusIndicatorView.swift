@@ -7,6 +7,9 @@ import SwiftUI
 /// Neither sits on a chip or button shape, so neither reads as something to click.
 @MainActor
 final class ModelStatusIndicatorModel: ObservableObject {
+    // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
+    nonisolated deinit {}
+
     @Published var status: GenerationStatus = .thinking
 }
 

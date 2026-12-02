@@ -46,8 +46,10 @@ enum SuggestionLengthPolicy {
         while index < text.endIndex {
             let character = text[index]
             let next = text.index(after: index)
-            if character == " ", let previous, SuggestionWords.isSpaceless(previous) || isFullWidthPunctuation(previous),
-               let following = text[next...].first(where: { $0 != " " }), SuggestionWords.isSpaceless(following) {
+            let isSpace = character == " " || character == "\u{3000}"
+            if isSpace, let previous, SuggestionWords.isSpaceless(previous) || isFullWidthPunctuation(previous),
+               let following = text[next...].first(where: { $0 != " " && $0 != "\u{3000}" }),
+               SuggestionWords.isSpaceless(following) {
                 return String(text[..<index])
             }
             previous = character

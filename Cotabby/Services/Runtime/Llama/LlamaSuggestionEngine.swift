@@ -66,7 +66,9 @@ final class LlamaSuggestionEngine {
         guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else {
             return defaultSequenceProbabilityFloor
         }
-        return defaults.double(forKey: sequenceProbabilityFloorOverrideKey)
+        // A probability: a stray percentage (20 for 0.2) would otherwise stop every suggestion.
+        let floor = defaults.double(forKey: sequenceProbabilityFloorOverrideKey)
+        return floor.isFinite ? min(max(floor, 0), 0.95) : defaultSequenceProbabilityFloor
     }
 
     static func resolvedConfidenceFloor(_ defaults: UserDefaults = .standard) -> Double {

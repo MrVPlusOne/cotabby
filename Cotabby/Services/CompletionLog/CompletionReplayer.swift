@@ -6,6 +6,9 @@ import Foundation
 /// live runtime, so the next live suggestion may rebuild its prompt cache once.
 @MainActor
 final class CompletionReplayer {
+    // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
+    nonisolated deinit {}
+
     struct Request {
         var certaintyFloor: Double
         var keepsFirstWord: Bool

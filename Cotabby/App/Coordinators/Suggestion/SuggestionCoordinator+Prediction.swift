@@ -384,6 +384,9 @@ extension SuggestionCoordinator {
     /// Runs the engine generation for `request` as the replaceable work for `workID`, applying the
     /// result (or failure) only while it is still the current work.
     private func dispatchGeneration(request: SuggestionRequest, workID: UInt64) {
+        // Kept until its result settles in `apply`; a few in flight at most.
+        settledRequests[request.generation] = request
+        if settledRequests.count > 8, let oldest = settledRequests.keys.min() { settledRequests[oldest] = nil }
         // A new generation starts a new stream. The state value deliberately preserves an already
         // scheduled drain callback while dropping the old request's partial and rendered text.
         suggestionStreamingState.beginGeneration()
@@ -419,7 +422,6 @@ extension SuggestionCoordinator {
                 }
 
                 await finishTypingPrediction(result, workID: workID)
-                self.noteSettledResult(result, of: request, workID: workID)
             } catch SuggestionClientError.cancelled {
                 if self.workController.isCurrent(workID) { self.clearTypingPrediction() }
                 return
@@ -437,9 +439,13 @@ extension SuggestionCoordinator {
     /// After a result settled the cycle: the "no suggestion" mark when nothing is shown (a pause in
     /// typing never ends in silence the user cannot tell from "still thinking"), and the completion
     /// log record. A cycle still generating (a parked speculation) has not settled yet.
-    private func noteSettledResult(_ result: SuggestionResult, of request: SuggestionRequest, workID: UInt64) {
-        guard workController.isCurrent(workID), state != .generating else { return }
-        if state == .idle, let live = focusModel.snapshot.context {
+    /// The mark says "nothing to suggest" only when the model produced nothing usable, not when a
+    /// result was set aside because the user selected text, dismissed it, or it echoed an accept.
+    private func noteSettledResult(_ result: SuggestionResult, workID: UInt64) {
+        guard workController.isCurrent(workID), state != .generating,
+              let request = settledRequests.removeValue(forKey: result.generation) else { return }
+        let producedNothing = result.text.isEmpty || result.suppressionReason != nil
+        if state == .idle, producedNothing, let live = focusModel.snapshot.context {
             statusIndicator?.show(.noSuggestion, in: live)
         }
         let shown = state == .ready ? interactionState.activeSession?.remainingText : nil
@@ -870,10 +876,13 @@ extension SuggestionCoordinator {
     }
 
     /// Promotes a generated result to `ready` only when it is still fresh for the current field.
+    /// Every result reaches here, a speculative one parked for the host's publish included, so this
+    /// is where the status mark and the completion log learn how the cycle ended.
     func apply(result: SuggestionResult, workID: UInt64) async {
         guard workController.isCurrent(workID) else {
             return
         }
+        defer { noteSettledResult(result, workID: workID) }
 
         suggestionStreamingState.finishGeneration()
         cancelDelayedStreamPresentation()
@@ -947,6 +956,8 @@ extension SuggestionCoordinator {
                 normalizedOutput: result.text
             )
             hideOverlay(reason: "Overlay hidden because a stale result was dropped.")
+            // The text moved on; a newer request (with its own mark) follows the edit.
+            statusIndicator?.hide()
             return
         }
 

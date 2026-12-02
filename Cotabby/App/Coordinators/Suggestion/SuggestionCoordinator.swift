@@ -50,6 +50,8 @@ final class SuggestionCoordinator: ObservableObject {
     let overlayPresenter: SuggestionOverlayPresenter
     /// The model-status mark beside the field; nil where nothing draws it.
     let statusIndicator: (any SuggestionStatusIndicating)?
+    /// Requests by generation, until `apply` settles their result (status mark, completion log).
+    var settledRequests: [UInt64: SuggestionRequest] = [:]
     /// The completion log (`CompletionLogRecorder`); nil where nothing records.
     let completionLog: (any SuggestionCompletionLogging)?
     let logger: SuggestionDebugLogger

@@ -19,6 +19,9 @@ final class CertaintyStopPolicyTests: XCTestCase {
         // Completing the user's own half-typed word: when even that is unsure, show nothing.
         XCTAssertEqual(CertaintyStopPolicy.keptText("ule", rejectedPiece: "s"), "")
         XCTAssertEqual(CertaintyStopPolicy.keptText("", rejectedPiece: " for"), "")
+        // Apostrophes and hyphens belong to the word they sit in.
+        XCTAssertEqual(CertaintyStopPolicy.keptText(" I don'", rejectedPiece: "t"), " I")
+        XCTAssertEqual(CertaintyStopPolicy.keptText(" a well", rejectedPiece: "-known"), " a")
     }
 
     func test_keptText_endsChineseAtASegmentedWordBoundary() {

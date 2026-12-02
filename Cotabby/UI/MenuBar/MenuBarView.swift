@@ -446,9 +446,13 @@ struct MenuBarView: View {
         }
         .help("Stop a suggestion before it becomes less likely than this. Higher: shorter and more often right.")
         Toggle("Always suggest the next word", isOn: $keepsFirstWord)
+            .toggleStyle(.switch)
+            .controlSize(.small)
             .help("Show at least one word even when the model is unsure of it, unless it expects the text to end.")
         HStack {
             Toggle("Record completions", isOn: $recordsCompletions)
+                .toggleStyle(.switch)
+                .controlSize(.small)
                 .help("Keep the last 100 completions (prompt, output, screen capture, what you typed next) on this Mac "
                     + "to inspect them. ⌃⌥B saves the latest one permanently.")
             Spacer(minLength: 0)

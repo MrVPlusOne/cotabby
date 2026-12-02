@@ -112,6 +112,21 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.statusIndicator.events.contains(.thinking))
     }
 
+    /// The "no suggestion" mark stays until the user acts; any input, Escape and arrows included,
+    /// is that act even when the pipeline is already idle.
+    func test_statusIndicator_anyInputTakesTheNoSuggestionMarkDown() async {
+        let rig = retained(makeCoordinatorRig())
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: "  ", text: "", latency: 0.01)
+        }
+        rig.coordinator.schedulePrediction()
+        await waitUntil("No-suggestion mark never shown") { rig.statusIndicator.events.last == .noSuggestion }
+
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .navigation))
+
+        XCTAssertEqual(rig.statusIndicator.events.last, .some(nil))
+    }
+
     func test_statusIndicator_givesWayToAShownSuggestion() async {
         let rig = retained(makeCoordinatorRig())
         rig.engine.resultProvider = { request in

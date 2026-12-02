@@ -8,6 +8,9 @@ import Foundation
 /// On by default ("Record completions" in the menu); secure fields are never recorded.
 @MainActor
 final class CompletionLogRecorder: SuggestionCompletionLogging {
+    // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
+    nonisolated deinit {}
+
     let store: CompletionLogStore
     private let defaults: UserDefaults
     private let clock: () -> Date
@@ -78,7 +81,9 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let screenshot = request.visualContextSummary == nil ? nil : ScreenCaptureMemory.shared.latest(for: fieldKey)
         let id = store.add(record, screenshot: screenshot)
         latestID = id
-        pending[fieldKey] = Pending(recordID: id, precedingText: request.prefixText, createdAt: now)
+        // The full field text, not the prompt's window of it: in a long field the window starts
+        // mid-document, and the live text would never start with it.
+        pending[fieldKey] = Pending(recordID: id, precedingText: context.precedingText, createdAt: now)
     }
 
     func noteAccepted(_ text: String) {
@@ -138,7 +143,7 @@ nonisolated enum CompletionContinuation: Equatable {
         let words = typed.split(whereSeparator: \.isWhitespace)
         let endsSentence = typed.contains { ".!?。！？\n".contains($0) } && !words.isEmpty
         let spacelessLength = typed.filter { SuggestionWords.isSpaceless($0) }.count
-        guard words.count > 5 || endsSentence || spacelessLength >= 40 else { return .waiting }
+        guard words.count >= 5 || endsSentence || spacelessLength >= 40 else { return .waiting }
         return .complete(typed)
     }
 }

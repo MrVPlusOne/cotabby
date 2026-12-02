@@ -3,7 +3,7 @@ import XCTest
 
 /// Tests for the heuristic token-count estimator. It approximates real tokenizers, but the heuristic
 /// itself is deterministic (words split on whitespace and punctuation, each word
-/// `max(1, round(length / 4))` tokens), and prompt budgeting depends on those exact counts, so the
+/// `max(1, round(length / 4))` tokens, plus one per Han or kana character), and prompt budgeting depends on those exact counts, so the
 /// cases pin exact values including the half-way rounding boundary.
 final class TokenCountEstimatorTests: XCTestCase {
     func test_estimate_matchesWordAwareHeuristic() {
@@ -22,7 +22,11 @@ final class TokenCountEstimatorTests: XCTestCase {
             ("can't", 2),                    // punctuation splits a contraction
             ("foobarbaz", 2),
             ("foo.bar.baz", 3),              // and a dotted identifier
-            ("func(x)", 2)
+            ("func(x)", 2),
+            // Han and kana count one token each; Latin mixed into the same run counts as before.
+            ("今天的会议", 5),
+            ("用MLX加速", 4),
+            ("東京に行く", 5)
         ]
         for testCase in cases {
             XCTAssertEqual(

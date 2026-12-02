@@ -203,6 +203,8 @@ extension SuggestionCoordinator {
 
     func handleInputEvent(_ event: CapturedInputEvent) -> Bool {
         recordInputPresentationTiming(event)
+        // Any input answers the status mark: the user has moved on from what it said.
+        statusIndicator?.hide()
         // Give the emoji picker first look at every keystroke so it can drive its trigger state
         // machine. When a capture is involved, the picker owns the interaction: the suggestion
         // pipeline stands down and any lingering ghost text is cleared so it does not show behind the

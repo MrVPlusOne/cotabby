@@ -23,6 +23,7 @@ extension SuggestionCoordinator {
         resetCachedGenerationContext()
         visualContextCoordinator.cancel()
         hideOverlay(reason: "Overlay hidden because Cotabby stopped observing suggestions.")
+        statusIndicator?.hide()
         inputMonitor.onEvent = nil
         inputMonitor.onSuppressedSyntheticInput = nil
         overlayController.onStateChange = nil

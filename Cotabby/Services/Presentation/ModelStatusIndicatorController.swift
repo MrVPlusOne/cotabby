@@ -18,6 +18,9 @@ import SwiftUI
 /// Chromium) cannot misplace it.
 @MainActor
 final class ModelStatusIndicatorController: SuggestionStatusIndicating {
+    // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
+    nonisolated deinit {}
+
     private let screenInset: CGFloat = 2
     /// Generations faster than this show their result without a thinking mark first.
     private let thinkingDelay: Duration = .milliseconds(150)

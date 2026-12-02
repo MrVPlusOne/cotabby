@@ -12,6 +12,9 @@ import Logging
 /// The in-memory list is the source for the viewer; file work runs off the main actor in order.
 @MainActor
 final class CompletionLogStore: ObservableObject {
+    // Deinit runs off the main actor: see `OverlayController` on the macOS 15 back-deploy abort.
+    nonisolated deinit {}
+
     static let recentLimit = 100
 
     /// Newest first.

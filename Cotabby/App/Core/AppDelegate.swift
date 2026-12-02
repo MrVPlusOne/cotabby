@@ -181,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "Cotabby \(version) (build \(build)) launching on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
         )
         applyLaunchAtLoginDefaultIfNeeded()
+        offerToQuitAnotherRunningCotabby()
         startRuntimeIfPreferredEngineRequiresIt()
         focusModel.start()
         inputMonitor.start()
@@ -247,6 +248,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchAtLogin.isEnabled = true
         defaults.set(true, forKey: appliedKey)
         CotabbyLogger.app.info("Applied default Open at Login = true (one-time)")
+    }
+
+    /// Two Cotabby apps at once (the release build and this one, or two builds) both draw a
+    /// suggestion in the same field and keep hiding each other's. Offer to quit the other one.
+    private func offerToQuitAnotherRunningCotabby() {
+        let ownID = ProcessInfo.processInfo.processIdentifier
+        let cotabbyIDs: Set<String> = ["com.jacobfu.tabby", "com.jacobfu.tabby.dev", Bundle.main.bundleIdentifier ?? ""]
+        guard let other = NSWorkspace.shared.runningApplications.first(where: {
+            $0.processIdentifier != ownID && cotabbyIDs.contains($0.bundleIdentifier ?? "")
+        }) else { return }
+        let name = other.localizedName ?? "Cotabby"
+        let alert = NSAlert()
+        alert.messageText = "\(name) is also running"
+        alert.informativeText = "Two Cotabby apps would both suggest in the same field and keep hiding each other's suggestions."
+        alert.addButton(withTitle: "Quit \(name)")
+        alert.addButton(withTitle: "Keep Both")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            other.terminate()
+        }
     }
 
     /// Synchronously releases native runtime resources before AppKit calls `exit()`.

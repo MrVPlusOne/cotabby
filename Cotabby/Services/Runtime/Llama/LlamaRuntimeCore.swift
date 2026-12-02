@@ -302,9 +302,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         // matches the cached one and reuse simply finds nothing in common; no flag is needed.
         let maxPromptTokens = max(1, preparedRuntime.contextWindowTokens
             - options.maxPredictionTokens - healingPrefix.count)
+        // Should the prompt still overflow, drop its oldest tokens in steps of 256 rather than exactly
+        // the overflow, so the kept start holds still while the user types and the cache stays usable.
+        let overflow = max(0, tokens.count - maxPromptTokens)
+        let dropped = min(tokens.count - 1, (overflow + 255) / 256 * 256)
         return PreparedPrompt(
             promptBytes: promptBytes,
-            promptTokens: Array(tokens.suffix(maxPromptTokens)),
+            promptTokens: Array(tokens.dropFirst(overflow > 0 ? dropped : 0)),
             healingPrefix: healingPrefix,
             fingerprint: SamplingFingerprint(options: options)
         )

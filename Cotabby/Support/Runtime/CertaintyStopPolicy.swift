@@ -45,7 +45,7 @@ nonisolated enum CertaintyStopPolicy {
     /// ICU segmentation of the text with the rejected piece joined on.
     static func keptText(_ text: String, rejectedPiece: String) -> String {
         guard let last = text.last, let next = rejectedPiece.first,
-              last.isLetter || last.isNumber, next.isLetter || next.isNumber
+              isWordCharacter(last), isWordCharacter(next)
         else {
             return trimmingTrailingWhitespace(text)
         }
@@ -76,6 +76,11 @@ nonisolated enum CertaintyStopPolicy {
             }
         }
         return start
+    }
+
+    /// Letters, digits, and the apostrophes and hyphens inside words ("don't", "well-known").
+    private static func isWordCharacter(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || "'’-".contains(character)
     }
 
     private static func trimmingTrailingWhitespace(_ text: String) -> String {
