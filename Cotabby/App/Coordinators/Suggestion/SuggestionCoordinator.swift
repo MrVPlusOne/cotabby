@@ -161,6 +161,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// The pending re-check of a screen-context change deferred by the post-accept hold. Replaced
     /// by each newer change and cancelled on stop, so at most one retirement is ever owed.
     var deferredScreenContextRetirement: Task<Void, Never>?
+    /// The field whose screen context the coordinator last acted on. Later excerpts for the same
+    /// field only feed the next request (see `handleInjectedContextReady`).
+    var screenContextActedOnIdentity: FocusedInputIdentity?
 
     /// The post-accept hold (`SuggestionAvailabilityEvaluator.postAcceptHoldMilliseconds`). Fixed
     /// product policy; stored here only so tests can shorten it.

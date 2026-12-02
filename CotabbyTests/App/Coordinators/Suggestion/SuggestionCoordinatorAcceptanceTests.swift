@@ -266,6 +266,24 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.inserter.insertedChunks, [" hello", " world"])
     }
 
+    func test_laterScreenContextChangesInTheSameFieldLeaveTheSuggestionAlone() async {
+        // Reported on a chat page receiving messages: every OCR refresh retired the ghost and
+        // regenerated, so a shown suggestion vanished and came back over and over with no input.
+        let rig = retained(makeCoordinatorRig())
+        let identity = rig.focusProvider.snapshot.context!.identity
+        rig.coordinator.screenContextActedOnIdentity = identity
+        startVisibleSession(in: rig, fullText: " hello world again")
+        let requestsBefore = rig.engine.requests.count
+
+        rig.visualContext.onInjectedContextReady?(identity)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " hello world again")
+        XCTAssertEqual(rig.engine.requests.count, requestsBefore, "no regeneration without input")
+        XCTAssertFalse(rig.overlayController.hideReasons.contains("Overlay hidden because screen context changed."))
+    }
+
     func test_deferredScreenContextChangeRetiresTheTailOnceAcceptingStops() async {
         // The excerpt is stored when it arrives and an identical later refresh does not fire again,
         // so a held change must still be acted on: otherwise a real navigation is lost for good.

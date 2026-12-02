@@ -1511,6 +1511,23 @@ extension SuggestionCoordinator {
         // request; retiring the visible suggestion here hid it every 2-3 seconds.
         guard !TerminalAppDetector.isTerminalScreenField(bundleIdentifier: focusModel.snapshot.context?.bundleIdentifier)
         else { return }
+        // The same holds for any field once its screen context is in use: a chat receiving
+        // messages or a page updating changes the screen text every few seconds with no input from
+        // the user, and retiring and regenerating on each change made a shown suggestion vanish and
+        // come back over and over (with a full prompt rebuild each time, since the screen text sits
+        // before the typed text). What is on screen now stays until the user acts; the next
+        // keystroke's request reads the new excerpt. Only the first excerpt for a field (just
+        // focused, or returned to) acts, so a suggestion made without screen context is refreshed.
+        if screenContextActedOnIdentity == identity {
+            dropFieldScopedCaches()
+            logStage(
+                "screen-context-refreshed",
+                workID: currentWorkID,
+                generation: latestGenerationNumber,
+                message: "Screen context changed in the same field; kept what is shown for the next keystroke."
+            )
+            return
+        }
 
         let remainingMilliseconds = SuggestionAvailabilityEvaluator.postAcceptanceHoldRemainingMilliseconds(
             lastAcceptanceUptime: lastAcceptanceAt,
@@ -1536,6 +1553,7 @@ extension SuggestionCoordinator {
             return
         }
 
+        screenContextActedOnIdentity = identity
         dropFieldScopedCaches()
         cancelPredictionWork()
         clearSuggestion()
