@@ -45,7 +45,7 @@ final class CotabbyAppEnvironment {
     private let qualityMetricsStore: SuggestionQualityMetricsStore
     let typingHistoryStore: TypingHistoryStore
     let settingsCoordinator: SettingsCoordinator
-    let activationIndicatorController: ActivationIndicatorController
+    let statusIndicatorController: ModelStatusIndicatorController
     let focusDebugOverlayController: FocusDebugOverlayController?
 
     private var cancellables = Set<AnyCancellable>()
@@ -182,7 +182,7 @@ final class CotabbyAppEnvironment {
             baselineCalibrator: HostBaselineCalibrator(),
             faceMemoryDefaults: .standard
         )
-        let activationIndicatorController = ActivationIndicatorController()
+        let statusIndicatorController = ModelStatusIndicatorController()
         let clipboardContextProvider = ClipboardContextProvider()
         let clipboardRelevanceFilter = ClipboardRelevanceFilter()
         let screenshotContextGenerator = ScreenshotContextGenerator()
@@ -308,7 +308,8 @@ final class CotabbyAppEnvironment {
             symSpellCorrector: symSpellCorrector,
             spellingLanguageResolver: SpellingLanguageResolver(),
             qualityMetricsStore: qualityMetricsStore,
-            historyProvider: typingHistoryStore
+            historyProvider: typingHistoryStore,
+            statusIndicator: statusIndicatorController
         )
 
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
@@ -380,7 +381,7 @@ final class CotabbyAppEnvironment {
         self.qualityMetricsStore = qualityMetricsStore
         self.typingHistoryStore = typingHistoryStore
         self.settingsCoordinator = settingsCoordinator
-        self.activationIndicatorController = activationIndicatorController
+        self.statusIndicatorController = statusIndicatorController
         self.focusDebugOverlayController = CotabbyDebugOptions.areOverlaysAvailable
             ? FocusDebugOverlayController()
             : nil

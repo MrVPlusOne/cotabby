@@ -782,6 +782,7 @@ extension SuggestionCoordinator {
         isCorrection: Bool = false,
         pendingInsertion: String = ""
     ) {
+        statusIndicator?.hide()
         let anchor = CaretLayoutRepair.layoutRepairedAnchor(
             for: context,
             fallbackRect: caretRect,

@@ -98,6 +98,34 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.suppressedByReason, ["emptyUnattributed": 1])
     }
 
+    /// A pause in typing must end in a visible answer: thinking while the model runs, then either
+    /// a ghost (the mark goes away) or the "no suggestion" mark.
+    func test_statusIndicator_thinksThenSaysNoSuggestionForAnEmptyResult() async {
+        let rig = retained(makeCoordinatorRig())
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: "  ", text: "", latency: 0.01)
+        }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil("No-suggestion mark never shown") { rig.statusIndicator.events.last == .noSuggestion }
+
+        XCTAssertTrue(rig.statusIndicator.events.contains(.thinking))
+    }
+
+    func test_statusIndicator_givesWayToAShownSuggestion() async {
+        let rig = retained(makeCoordinatorRig())
+        rig.engine.resultProvider = { request in
+            SuggestionResult(generation: request.generation, rawText: " jumps over", text: " jumps over", latency: 0.01)
+        }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil("Suggestion never shown") { rig.coordinator.state == .ready }
+
+        XCTAssertTrue(rig.statusIndicator.events.contains(.thinking))
+        XCTAssertEqual(rig.statusIndicator.events.last, .some(nil), "The ghost replaces the mark")
+        XCTAssertFalse(rig.statusIndicator.events.contains(.noSuggestion))
+    }
+
     func test_apply_emptyResultAlreadyAttributedByTheEngineIsNotCountedTwice() async {
         let rig = retained(makeCoordinatorRig())
         rig.engine.resultProvider = { request in

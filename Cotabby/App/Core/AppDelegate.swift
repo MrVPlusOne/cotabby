@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
 
-    private let activationIndicatorController: ActivationIndicatorController
+    private let statusIndicatorController: ModelStatusIndicatorController
     private let focusDebugOverlayController: FocusDebugOverlayController?
     /// Retained for the app's lifetime because the environment owns subscriptions nothing else holds
     /// (focus-poll interval, global-toggle rebind, typing-history recording, power-profile switching,
@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
-        activationIndicatorController = environment.activationIndicatorController
+        statusIndicatorController = environment.statusIndicatorController
         focusDebugOverlayController = environment.focusDebugOverlayController
         super.init()
 
@@ -96,18 +96,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         focusModel.$snapshot
             .sink { [weak self] snapshot in
-                self?.updateActivationIndicator(for: snapshot)
+                self?.updateStatusIndicatorAvailability(for: snapshot)
                 self?.focusDebugOverlayController?.update(for: snapshot)
             }
             .store(in: &cancellables)
 
         // Focus may stay on the same field while a menu action pauses or resumes Cotabby. React to
-        // settings snapshots too so the field-edge indicator cannot remain visible during a pause.
+        // settings snapshots too so the model-status mark cannot remain visible during a pause.
         suggestionSettings.snapshotPublisher
             .dropFirst()
             .sink { [weak self] settings in
                 guard let self else { return }
-                self.updateActivationIndicator(for: self.focusModel.snapshot, settings: settings)
+                self.updateStatusIndicatorAvailability(for: self.focusModel.snapshot, settings: settings)
+            }
+            .store(in: &cancellables)
+
+        // The toggle is not part of the settings snapshot; @Published emits the new value before
+        // the property changes, so use the emitted value.
+        suggestionSettings.$showIndicator
+            .sink { [weak self] enabled in
+                self?.statusIndicatorController.isEnabled = enabled
             }
             .store(in: &cancellables)
 
@@ -251,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         CotabbyLogger.app.info("Cotabby terminating, releasing services")
-        activationIndicatorController.hide()
+        statusIndicatorController.hide()
         focusDebugOverlayController?.hide()
         suggestionCoordinator.stop()
         // Write the field being typed in now; the debounced background save may not have run yet.
@@ -263,9 +271,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runtimeModel.shutdownSync(timeoutSeconds: 1.5)
     }
 
-    /// Shows or hides the field-edge Cotabby icon based on focus state, global enable, per-app
-    /// disable rules, and the user's indicator toggle.
-    private func updateActivationIndicator(
+    /// The suggestion coordinator shows the model-status mark; this takes it down when Cotabby is
+    /// off or paused, or the focus leaves a field it suggests in, so a stale mark cannot linger.
+    private func updateStatusIndicatorAvailability(
         for snapshot: FocusSnapshot,
         settings: SuggestionSettingsSnapshot? = nil
     ) {
@@ -274,20 +282,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               !settings.isTemporarilyPaused,
               !settings.disabledAppBundleIdentifiers.contains(snapshot.bundleIdentifier ?? ""),
               case .supported = snapshot.capability,
-              let context = snapshot.context
+              snapshot.context != nil
         else {
-            activationIndicatorController.hide()
+            statusIndicatorController.hide()
             return
         }
-
-        // The field's own frame, not `inputFrameRect`: that one is widened to the parent container
-        // (and a 500pt minimum) for card placement, which in WhatsApp is the whole chat bar, so the
-        // icon landed left of the attachment button instead of beside the message field.
-        activationIndicatorController.show(
-            enabled: suggestionSettings.showIndicator,
-            caretRect: context.caretRect,
-            inputFrameRect: context.elementFrameRect ?? context.inputFrameRect
-        )
     }
 
     /// Warm the local runtime only when the user is actually on a local engine path, or chose to keep

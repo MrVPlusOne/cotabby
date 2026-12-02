@@ -497,8 +497,8 @@ Inline ghost text is built to occupy the pixels the accepted text will occupy:
   [TextLayoutCaretEstimator.swift](Cotabby/Support/Presentation/Geometry/TextLayoutCaretEstimator.swift)
   in the coordinator's repair step); whitespace-only spacer runs never anchor the caret mapping.
 
-[ActivationIndicatorController.swift](Cotabby/Services/Presentation/ActivationIndicatorController.swift) owns
-the optional field/caret indicator. [FocusDebugOverlayController.swift](Cotabby/Services/Presentation/FocusDebugOverlayController.swift)
+[ModelStatusIndicatorController.swift](Cotabby/Services/Presentation/ModelStatusIndicatorController.swift) owns
+the optional model-status mark beside the field (thinking, or nothing to suggest), driven by the suggestion coordinator. [FocusDebugOverlayController.swift](Cotabby/Services/Presentation/FocusDebugOverlayController.swift)
 is developer-only and gated by -cotabby-debug.
 
 [InlineCommandCoordinator.swift](Cotabby/App/Coordinators/InlineFeatures/InlineCommandCoordinator.swift) arbitrates

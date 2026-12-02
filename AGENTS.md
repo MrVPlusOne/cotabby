@@ -211,7 +211,7 @@ The Swift generation loop owns the maximum output-token budget.
   reads as overwriting them. Change those pure helpers and their tests rather than nudging offsets
   in the controller.
 - `SuggestionOverlayPresenter` decides whether a suggestion should be shown or hidden.
-- `ActivationIndicatorController` owns the optional caret/field-edge indicator.
+- `ModelStatusIndicatorController` owns the optional model-status mark at the field edge (thinking / nothing to suggest).
 - `FocusDebugOverlayController` is for developer visibility and should stay gated behind debug
   options, not normal user settings.
 - Settings panes (under `Cotabby/UI/Settings/Panes/`) and onboarding views should remain

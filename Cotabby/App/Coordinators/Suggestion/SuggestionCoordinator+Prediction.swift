@@ -388,6 +388,10 @@ extension SuggestionCoordinator {
         // scheduled drain callback while dropping the old request's partial and rendered text.
         suggestionStreamingState.beginGeneration()
         beginTypingPrediction(for: request)
+        // A ghost already on screen (type-through, continuation) is its own answer.
+        if case .hidden = overlayController.state, let live = focusModel.snapshot.context {
+            statusIndicator?.show(.thinking, in: live)
+        }
         // Presentation remains opt-in, but on-device lookahead needs partials internally to know
         // whether a newly typed character still agrees with the request already being decoded.
         let shouldStreamPartials = settingsSnapshot.streamSuggestionsWhileGenerating
@@ -415,6 +419,12 @@ extension SuggestionCoordinator {
                 }
 
                 await finishTypingPrediction(result, workID: workID)
+                // The result settled the cycle without a ghost: say so, so a pause in typing
+                // never ends in silence the user cannot tell from "still thinking".
+                if self.workController.isCurrent(workID), self.state == .idle,
+                   let live = self.focusModel.snapshot.context {
+                    self.statusIndicator?.show(.noSuggestion, in: live)
+                }
             } catch SuggestionClientError.cancelled {
                 if self.workController.isCurrent(workID) { self.clearTypingPrediction() }
                 return

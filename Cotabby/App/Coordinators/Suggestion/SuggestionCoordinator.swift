@@ -14,7 +14,12 @@ import Foundation
 final class SuggestionCoordinator: ObservableObject {
     /// Coordinator-owned state machine values. Tests inspect these directly, but no UI subscribes
     /// to them, so keeping them as plain properties avoids unrelated menu re-renders.
-    var state: SuggestionPipelinePhase = .idle
+    var state: SuggestionPipelinePhase = .idle {
+        // Only generation keeps a thinking mark up; any other phase change answers it (a ghost, a
+        // keystroke, a disabled field). The "no suggestion" mark is shown once the phase settles and
+        // stays until the phase moves again; re-entering the same phase leaves it alone.
+        didSet { if state != oldValue, state != .generating { statusIndicator?.hide() } }
+    }
     var overlayState: OverlayState = .hidden(reason: "Overlay idle.")
     var latestGenerationNumber: UInt64?
     /// True while the latest focus snapshot carried host-owned marked text (system inline
@@ -43,6 +48,8 @@ final class SuggestionCoordinator: ObservableObject {
     let configuration: SuggestionConfiguration
     let userDefaults: UserDefaults
     let overlayPresenter: SuggestionOverlayPresenter
+    /// The model-status mark beside the field; nil where nothing draws it.
+    let statusIndicator: (any SuggestionStatusIndicating)?
     let logger: SuggestionDebugLogger
     /// Drives the typo gate before each prediction. Owned at app scope (constructed once in
     /// `CotabbyAppEnvironment`) so the underlying `NSSpellChecker` document tag persists across the
@@ -219,6 +226,7 @@ final class SuggestionCoordinator: ObservableObject {
         spellingLanguageResolver: SpellingLanguageResolver = SpellingLanguageResolver(),
         qualityMetricsStore: SuggestionQualityMetricsStore,
         historyProvider: (any SuggestionHistoryProviding)? = nil,
+        statusIndicator: (any SuggestionStatusIndicating)? = nil,
         userDefaults: UserDefaults = .standard
     ) {
         let storedTotalTabAcceptedWordCount = userDefaults.integer(
@@ -243,6 +251,7 @@ final class SuggestionCoordinator: ObservableObject {
         self.spellingLanguageResolver = spellingLanguageResolver
         self.qualityMetricsStore = qualityMetricsStore
         self.historyProvider = historyProvider
+        self.statusIndicator = statusIndicator
         self.userDefaults = userDefaults
         settingsSnapshot = suggestionSettings.snapshot
         // These collaborators isolate "how overlay/logging works" from "when the coordinator

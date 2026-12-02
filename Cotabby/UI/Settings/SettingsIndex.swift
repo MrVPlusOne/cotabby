@@ -133,7 +133,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestionDisplay: return "Suggestion Display"
         case .streamWhileGenerating: return "Stream Suggestions While Generating"
         case .fadeInSuggestions: return "Fade In Suggestions"
-        case .showFieldIndicator: return "Show Field Indicator"
+        case .showFieldIndicator: return "Show Model Status"
         case .showWordCount: return "Show Word Count in Menu Bar"
         case .showMenuBarIcon: return "Show Cotabby in Menu Bar"
         case .showKeyHint: return "Show Accept-Key Hint"
@@ -355,7 +355,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestionDisplay: return "Inline ghost text, popup card, or automatic per app."
         case .streamWhileGenerating: return "Reveal ghost text token by token as the model writes."
         case .fadeInSuggestions: return "Fade new suggestions in smoothly instead of all at once."
-        case .showFieldIndicator: return "Show a small icon when a field is ready for suggestions."
+        case .showFieldIndicator: return "Show whether Cotabby is thinking or has nothing to suggest."
         case .showWordCount: return "Count accepted words next to the menu bar icon."
         case .showMenuBarIcon: return "Hide menu bar clutter while Cotabby keeps running."
         case .showKeyHint: return "Show the accept-key badge beside the ghost text."
@@ -490,7 +490,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "quick", "ramp"]
         case .showFieldIndicator:
             return ["indicator", "icon", "field", "ready", "dot", "marker", "badge",
-                    "show", "hide"]
+                    "show", "hide", "status", "thinking", "working", "busy", "no suggestion"]
         case .showWordCount:
             return ["word count", "words", "menu bar", "menubar", "stats", "counter",
                     "statistics", "show count"]

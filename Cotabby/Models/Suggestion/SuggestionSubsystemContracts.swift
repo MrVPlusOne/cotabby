@@ -282,3 +282,19 @@ protocol VisualContextCoordinating: AnyObject {
     func cancel()
     func excerpt(for context: FocusedInputContext) -> String?
 }
+
+/// What the model-status mark says while no ghost is on screen.
+enum GenerationStatus: Equatable {
+    /// A suggestion is being generated: keep waiting if you want one.
+    case thinking
+    /// Generation finished and found nothing it was sure enough to show: keep typing.
+    case noSuggestion
+}
+
+/// Shows a small mark beside the focused field so the user can tell "still thinking" from
+/// "finished, nothing to suggest". Without it both look the same: an empty field.
+@MainActor
+protocol SuggestionStatusIndicating: AnyObject {
+    func show(_ status: GenerationStatus, in context: FocusedInputSnapshot)
+    func hide()
+}

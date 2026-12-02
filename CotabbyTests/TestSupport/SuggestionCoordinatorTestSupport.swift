@@ -91,6 +91,20 @@ final class RigInputMonitor: SuggestionInputMonitoring {
     }
 }
 
+/// Records what the model-status mark was asked to show, in order (`nil` is a hide).
+@MainActor
+final class RigStatusIndicator: SuggestionStatusIndicating {
+    private(set) var events: [GenerationStatus?] = []
+
+    func show(_ status: GenerationStatus, in context: FocusedInputSnapshot) {
+        events.append(status)
+    }
+
+    func hide() {
+        events.append(nil)
+    }
+}
+
 @MainActor
 final class RigOverlayController: SuggestionOverlayControlling {
     var state: OverlayState
@@ -277,6 +291,7 @@ struct CoordinatorRig {
     let clipboardFilter: RigClipboardFilter
     let visualContext: RigVisualContextCoordinator
     let interactionState: SuggestionInteractionState
+    let statusIndicator: RigStatusIndicator
 
     /// Replaces the focused field without publishing a focus event, mimicking a host that has
     /// updated AX before Cotabby's poll or publisher notices.
@@ -315,6 +330,7 @@ func makeCoordinatorRig(
     let clipboardFilter = RigClipboardFilter()
     let visualContext = RigVisualContextCoordinator()
     let interactionState = SuggestionInteractionState()
+    let statusIndicator = RigStatusIndicator()
     let coordinator = SuggestionCoordinator(
         permissionManager: permissionProvider,
         lowPowerModeProvider: lowPowerModeProvider,
@@ -335,6 +351,7 @@ func makeCoordinatorRig(
         spellChecker: CurrentWordSpellChecker(language: "en"),
         symSpellCorrector: SymSpellCorrector(preloadLanguage: nil),
         qualityMetricsStore: SuggestionQualityMetricsStore(userDefaults: IsolatedUserDefaults.make()),
+        statusIndicator: statusIndicator,
         userDefaults: IsolatedUserDefaults.make()
     )
     let rig = CoordinatorRig(
@@ -350,7 +367,8 @@ func makeCoordinatorRig(
         clipboardProvider: clipboardProvider,
         clipboardFilter: clipboardFilter,
         visualContext: visualContext,
-        interactionState: interactionState
+        interactionState: interactionState,
+        statusIndicator: statusIndicator
     )
     // Each test must still stop its coordinator (see `SuggestionCoordinatorRigTestCase`): a retained
     // rig's tasks and subscriptions would otherwise outlive the test.

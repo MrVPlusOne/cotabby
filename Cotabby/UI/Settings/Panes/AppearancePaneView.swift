@@ -83,8 +83,8 @@ struct AppearancePaneView: View {
 
                 Toggle(isOn: suggestionSettings.binding(\.showIndicator) { $0.setShowIndicator($1) }) {
                     SettingsRowLabel(
-                        title: "Show Field Indicator",
-                        description: "Show a small icon at the edge of a field when Cotabby is ready to suggest.",
+                        title: "Show Model Status",
+                        description: "Show a small mark beside the field while Cotabby is thinking, and when it has nothing to suggest.",
                         systemImage: "dot.viewfinder"
                     )
                 }
