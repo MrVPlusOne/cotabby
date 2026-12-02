@@ -89,13 +89,13 @@ enum RuntimeModelCatalog {
     static func displayName(for filename: String) -> String {
         switch filename {
         case "Qwen3.5-0.8B-Base.i1-Q6_K.gguf":
-            return "tabby-2-nano"
+            return "Qwen3.5 0.8B"
         case "Qwen3.5-2B-Base.i1-Q6_K.gguf":
-            return "tabby-2-mini"
+            return "Qwen3.5 2B"
         case "Qwen3.5-4B-Base.i1-Q5_K_M.gguf":
-            return "tabby-2-base"
+            return "Qwen3.5 4B"
         case "gemma-4-E4B.i1-Q4_K_M.gguf":
-            return "tabby-2-pro"
+            return "Gemma 4 E4B"
         default:
             return filename
         }

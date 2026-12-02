@@ -31,10 +31,10 @@ final class LlamaRuntimeModelsTests: XCTestCase {
 
     func test_runtimeModelCatalogMapsKnownNamesAndLeavesCustomNamesAlone() {
         let expectations: [(filename: String, displayName: String)] = [
-            ("Qwen3.5-0.8B-Base.i1-Q6_K.gguf", "tabby-2-nano"),
-            ("Qwen3.5-2B-Base.i1-Q6_K.gguf", "tabby-2-mini"),
-            ("Qwen3.5-4B-Base.i1-Q5_K_M.gguf", "tabby-2-base"),
-            ("gemma-4-E4B.i1-Q4_K_M.gguf", "tabby-2-pro"),
+            ("Qwen3.5-0.8B-Base.i1-Q6_K.gguf", "Qwen3.5 0.8B"),
+            ("Qwen3.5-2B-Base.i1-Q6_K.gguf", "Qwen3.5 2B"),
+            ("Qwen3.5-4B-Base.i1-Q5_K_M.gguf", "Qwen3.5 4B"),
+            ("gemma-4-E4B.i1-Q4_K_M.gguf", "Gemma 4 E4B"),
             // Retired models fall back to their raw filename like any unknown local GGUF.
             ("gemma-4-E2B.i1-Q6_K.gguf", "gemma-4-E2B.i1-Q6_K.gguf"),
             ("Qwen3.5-2B-Base.i1-Q4_K_M.gguf", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),
@@ -66,7 +66,7 @@ final class LlamaRuntimeModelsTests: XCTestCase {
         )
 
         XCTAssertEqual(option.id, "Qwen3.5-0.8B-Base.i1-Q6_K.gguf")
-        XCTAssertEqual(option.displayName, "tabby-2-nano")
+        XCTAssertEqual(option.displayName, "Qwen3.5 0.8B")
     }
 
     func test_downloadableRuntimeModel_defaultsLeaveValidationMetadataEmpty() throws {

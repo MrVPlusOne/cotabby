@@ -163,7 +163,7 @@ final class BundledRuntimeLocatorTests: XCTestCase {
         let resolved = try locator.resolve(configuration: config, selectedModelFilename: nil)
         XCTAssertEqual(resolved.modelFileURL.lastPathComponent, "Qwen3.5-4B-Base.i1-Q5_K_M.gguf")
         // Known catalog files resolve to their product name rather than the raw filename.
-        XCTAssertEqual(resolved.modelDisplayName, "tabby-2-base")
+        XCTAssertEqual(resolved.modelDisplayName, "Qwen3.5 4B")
     }
 
     func test_emptyRuntimeDirectoryPathFallsBackToDefaultCandidates() {
