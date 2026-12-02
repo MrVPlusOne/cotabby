@@ -419,18 +419,7 @@ extension SuggestionCoordinator {
                 }
 
                 await finishTypingPrediction(result, workID: workID)
-                // The result settled the cycle without a ghost: say so, so a pause in typing
-                // never ends in silence the user cannot tell from "still thinking".
-                if self.workController.isCurrent(workID), self.state == .idle,
-                   let live = self.focusModel.snapshot.context {
-                    self.statusIndicator?.show(.noSuggestion, in: live)
-                }
-                if self.workController.isCurrent(workID), self.state != .generating {
-                    let shown = self.state == .ready ? self.interactionState.activeSession?.remainingText : nil
-                    var hiddenReason: String?
-                    if case let .hidden(reason) = self.overlayController.state { hiddenReason = reason }
-                    self.completionLog?.record(request, result: result, shownText: shown, hiddenReason: hiddenReason)
-                }
+                self.noteSettledResult(result, of: request, workID: workID)
             } catch SuggestionClientError.cancelled {
                 if self.workController.isCurrent(workID) { self.clearTypingPrediction() }
                 return
@@ -443,6 +432,20 @@ extension SuggestionCoordinator {
                 applyFailure(error.localizedDescription, workID: workID)
             }
         }
+    }
+
+    /// After a result settled the cycle: the "no suggestion" mark when nothing is shown (a pause in
+    /// typing never ends in silence the user cannot tell from "still thinking"), and the completion
+    /// log record. A cycle still generating (a parked speculation) has not settled yet.
+    private func noteSettledResult(_ result: SuggestionResult, of request: SuggestionRequest, workID: UInt64) {
+        guard workController.isCurrent(workID), state != .generating else { return }
+        if state == .idle, let live = focusModel.snapshot.context {
+            statusIndicator?.show(.noSuggestion, in: live)
+        }
+        let shown = state == .ready ? interactionState.activeSession?.remainingText : nil
+        var hiddenReason: String?
+        if case let .hidden(reason) = overlayController.state { hiddenReason = reason }
+        completionLog?.record(request, result: result, shownText: shown, hiddenReason: hiddenReason)
     }
 
     /// The screen excerpt a request for `context` may carry. Screen Recording is optional, so a

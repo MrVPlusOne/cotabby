@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import Logging
 
 /// File overview:
 /// The completion log on disk: `recent/` keeps the last `recentLimit` records (oldest deleted

@@ -334,19 +334,19 @@ private struct FlowLayout: Layout {
     private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
         let width = proposal.width ?? .infinity
         var origins: [CGPoint] = []
-        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, maxX: CGFloat = 0
+        var cursorX: CGFloat = 0, cursorY: CGFloat = 0, lineHeight: CGFloat = 0, maxX: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += lineHeight + spacing
+            if cursorX > 0, cursorX + size.width > width {
+                cursorX = 0
+                cursorY += lineHeight + spacing
                 lineHeight = 0
             }
-            origins.append(CGPoint(x: x, y: y))
-            x += size.width + spacing
+            origins.append(CGPoint(x: cursorX, y: cursorY))
+            cursorX += size.width + spacing
             lineHeight = max(lineHeight, size.height)
-            maxX = max(maxX, x)
+            maxX = max(maxX, cursorX)
         }
-        return (CGSize(width: maxX, height: y + lineHeight), origins)
+        return (CGSize(width: maxX, height: cursorY + lineHeight), origins)
     }
 }
