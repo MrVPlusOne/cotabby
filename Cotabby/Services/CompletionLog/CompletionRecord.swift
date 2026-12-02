@@ -1,0 +1,109 @@
+import Foundation
+
+/// File overview:
+/// One logged completion request: what the model was given (the exact prompt and the inputs it was
+/// built from), what it did (token by token), what the user saw, and what the user did next.
+/// Stored as one JSON file per record by `CompletionLogStore`.
+nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable {
+    /// The pieces the prompt was built from, so the viewer can show where each one landed.
+    nonisolated struct Inputs: Codable, Equatable, Sendable {
+        var typedText: String
+        var textAfterCaret: String
+        var screenText: String?
+        var clipboardText: String?
+        var languageInstruction: String?
+        var lengthPreset: String?
+    }
+
+    nonisolated struct Settings: Codable, Equatable, Sendable {
+        var model: String?
+        var temperature: Double
+        var topK: Int
+        var topP: Double
+        var minP: Double
+        var repetitionPenalty: Double
+        var maxTokens: Int
+    }
+
+    nonisolated struct Output: Codable, Equatable, Sendable {
+        var raw: String
+        /// What the ghost showed; nil when nothing was shown.
+        var shown: String?
+        /// Why nothing (or less) was shown: the normalizer's suppression, or the overlay's reason.
+        var hiddenReason: String?
+        var latencyMilliseconds: Int
+        var trace: GenerationTrace?
+    }
+
+    nonisolated struct Outcome: Codable, Equatable, Sendable {
+        /// Text the user took from the suggestion with Tab.
+        var acceptedText = ""
+        /// What the user typed from this point on, once there was enough of it to compare.
+        var typedNext: String?
+    }
+
+    /// A rerun of the recorded prompt from the viewer, with other settings or an edited prompt.
+    nonisolated struct Replay: Codable, Equatable, Identifiable, Sendable {
+        var id = UUID().uuidString
+        var createdAt: Date
+        var model: String?
+        var certaintyFloor: Double
+        var keepsFirstWord: Bool
+        var maxTokens: Int
+        /// The prompt when it was edited; nil when the recorded prompt was used.
+        var editedPrompt: String?
+        var raw: String
+        var shown: String
+        var latencyMilliseconds: Int
+        var trace: GenerationTrace?
+    }
+
+    var id: String
+    /// Same prompt, model and settings: a repeat of one request is counted, not stored again.
+    var dedupeKey: String
+    var createdAt: Date
+    var lastSeenAt: Date
+    var seenCount = 1
+    var applicationName: String
+    var bundleIdentifier: String
+    var windowTitle: String?
+    var prompt: String
+    var inputs: Inputs
+    var settings: Settings
+    var output: Output
+    var outcome = Outcome()
+    /// File name of the screen capture in the log's `images` folder.
+    var screenshotFile: String?
+    /// Saved records are kept permanently, as a hand-picked evaluation set.
+    var saved = false
+    var savedAt: Date?
+    var comment = ""
+    var replays: [Replay] = []
+
+    /// Markdown for pasting into a chat with an AI to analyse the completion.
+    var markdown: String {
+        var lines = [
+            "## Completion \(id.prefix(8)): \(applicationName)\(windowTitle.map { " · \($0)" } ?? "")",
+            "",
+            "- Time: \(ISO8601DateFormatter().string(from: createdAt)) (seen \(seenCount)x)",
+            "- Model: \(settings.model ?? "unknown"), certainty floor \(output.trace.map { "\(Int($0.certaintyFloor * 100))%" } ?? "n/a"), "
+                + "first word kept: \(output.trace?.keepsFirstWord == true ? "yes" : "no"), max tokens \(settings.maxTokens)",
+            "- Shown: \(output.shown.map { "`\($0)`" } ?? "nothing") \(output.hiddenReason.map { "(\($0))" } ?? "")",
+            "- Stop reason: \(output.trace?.stopReason ?? "n/a"); prompt \(output.trace?.promptTokens ?? 0) tokens, "
+                + "\(output.trace?.reusedPromptTokens ?? 0) reused; \(output.latencyMilliseconds) ms",
+            "- Accepted: `\(outcome.acceptedText)`; typed next: \(outcome.typedNext.map { "`\($0)`" } ?? "unknown")"
+        ]
+        if !comment.isEmpty { lines.append("- Comment: \(comment)") }
+        if let trace = output.trace {
+            let tokens = trace.tokens.map { "`\($0.text)` \(String(format: "%.0f%%", $0.probability * 100))" }
+            lines.append("- Tokens: " + tokens.joined(separator: " · ")
+                + (trace.rejected.map { " · stopped before `\($0.text)` \(String(format: "%.0f%%", $0.probability * 100))" } ?? ""))
+        }
+        lines += ["", "### Prompt", "", "````", prompt, "````"]
+        for replay in replays {
+            lines.append("- Replay (\(replay.model ?? "model"), floor \(Int(replay.certaintyFloor * 100))%"
+                + "\(replay.editedPrompt == nil ? "" : ", edited prompt")): `\(replay.shown)`")
+        }
+        return lines.joined(separator: "\n")
+    }
+}

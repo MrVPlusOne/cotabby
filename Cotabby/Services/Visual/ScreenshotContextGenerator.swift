@@ -175,6 +175,12 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         }.value
         try Task.checkCancellation()
 
+        if LlamaSuggestionEngine.resolvedRecordsCompletions() {
+            ScreenCaptureMemory.shared.remember(
+                screenshot.image,
+                for: CompletionLogRecorder.fieldKey(context.elementIdentifier, context.focusChangeSequence)
+            )
+        }
         if CotabbyDebugOptions.isEnabled {
             saveDebugScreenshot(
                 screenshot.image,

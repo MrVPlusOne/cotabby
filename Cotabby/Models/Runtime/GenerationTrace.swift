@@ -1,0 +1,50 @@
+import Foundation
+
+/// File overview:
+/// What one llama generation did, token by token, for the completion log
+/// (`CompletionLogRecorder`): each generated piece with its probability under the model's raw
+/// distribution, the token the certainty stop turned away, why decoding stopped, and how much of
+/// the prompt came from the cache. Recorded only when the completion log is on.
+nonisolated struct GenerationTrace: Codable, Equatable, Sendable {
+    nonisolated struct Token: Codable, Equatable, Sendable {
+        let text: String
+        let probability: Double
+    }
+
+    var tokens: [Token] = []
+    /// The token the certainty stop declined, when that is why decoding ended.
+    var rejected: Token?
+    var stopReason = ""
+    var promptTokens = 0
+    var reusedPromptTokens = 0
+    var certaintyFloor = 0.0
+    var keepsFirstWord = false
+}
+
+/// Accumulates a `GenerationTrace` inside the decode loop. A disabled trace ignores every call, so
+/// the loop records unconditionally without branching on the setting.
+nonisolated struct DecodeTrace {
+    private var trace: GenerationTrace?
+
+    init(enabled: Bool, options: LlamaGenerationOptions) {
+        guard enabled else { return }
+        trace = GenerationTrace(
+            certaintyFloor: options.sequenceProbabilityFloor,
+            keepsFirstWord: options.keepsFirstWord
+        )
+    }
+
+    mutating func accept(_ text: String, logprob: Float) {
+        trace?.tokens.append(.init(text: text, probability: exp(Double(logprob))))
+    }
+
+    mutating func reject(_ text: String, logprob: Float) {
+        trace?.rejected = .init(text: text, probability: exp(Double(logprob)))
+    }
+
+    func finished(stopReason: String) -> GenerationTrace? {
+        guard var trace else { return nil }
+        trace.stopReason = stopReason
+        return trace
+    }
+}

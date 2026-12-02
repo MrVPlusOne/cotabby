@@ -153,12 +153,15 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 options: options,
                 operationID: operationID
             )
-            return runEngineSampledDecode(
+            var output = runEngineSampledDecode(
                 sequenceID: sequenceID,
                 options: options,
                 healingPrefix: preparation.healingPrefix,
                 onPartialRawText: onPartialRawText
             )
+            output.trace?.promptTokens = preparation.promptTokens.count
+            output.trace?.reusedPromptTokens = lastReusedPromptTokens
+            return output
         }
     }
 
@@ -349,6 +352,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         var stopReason = "budget_exhausted"
         var buffer = TokenHealingBuffer(replayedPrefix: healingPrefix)
         var replayTokens = 0
+        var trace = DecodeTrace(enabled: options.recordsTrace, options: options)
 
         for _ in 0 ..< options.maxPredictionTokens + healingPrefix.count {
             // Cooperative cancellation: when the wrapping Task is cancelled (caller hit a new
@@ -387,10 +391,12 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 nextLogprob: Double(result.logprob),
                 options: options
             ) {
+                trace.reject(String(buffer.text.dropFirst(generatedText.count)), logprob: result.logprob)
                 generatedText = kept
                 stopReason = "low_certainty"
                 break
             }
+            trace.accept(String(buffer.text.dropFirst(generatedText.count)), logprob: result.logprob)
             generatedText = buffer.text
             tokensGenerated += 1
             sumLogprob += Double(result.logprob)
@@ -428,7 +434,9 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             ]
         )
 
-        return Self.generationOutput(text: generatedText, sumLogprob: sumLogprob, tokensGenerated: tokensGenerated, options: options)
+        var output = Self.generationOutput(text: generatedText, sumLogprob: sumLogprob, tokensGenerated: tokensGenerated, options: options)
+        output.trace = trace.finished(stopReason: stopReason)
+        return output
     }
 
     /// Why a sampled token ends generation before it is used, or nil to keep it.

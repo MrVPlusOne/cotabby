@@ -197,9 +197,13 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     var sequenceProbabilityFloor: Double = 0
     /// Lets the certainty stop cut only after the first whole word (see `CertaintyStopPolicy`).
     var keepsFirstWord: Bool = false
+    /// Records a `GenerationTrace` for the completion log; needs per-token probabilities.
+    var recordsTrace: Bool = false
     /// Whether the engine should compute per-token log-probabilities at all. They cost two
     /// O(vocab) passes per token and only the confidence gate and the certainty stop read them.
-    nonisolated var computesLogprob: Bool { confidenceFloor > -.infinity || sequenceProbabilityFloor > 0 }
+    nonisolated var computesLogprob: Bool {
+        confidenceFloor > -.infinity || sequenceProbabilityFloor > 0 || recordsTrace
+    }
 
     /// Minimum tokens generated before the sentence-boundary early stop may fire. Guards against
     /// degenerate instant stops (e.g. a lone leading period). Lives here so length presets can tune
@@ -226,7 +230,8 @@ struct LlamaGenerationOutput: Equatable, Sendable {
     let averageLogprob: Double?
     /// True when the completion was withheld because `averageLogprob` fell below the floor.
     let suppressedByLowConfidence: Bool
-
+    /// Token-level record for the completion log; nil unless `recordsTrace` was set.
+    var trace: GenerationTrace?
 }
 
 /// The concrete runtime assets selected during bootstrap after checking available model files.

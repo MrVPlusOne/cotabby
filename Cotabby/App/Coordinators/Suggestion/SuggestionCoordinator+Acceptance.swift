@@ -207,6 +207,7 @@ extension SuggestionCoordinator {
         deferAcceptanceBookkeeping { [weak self] in
             self?.recordAcceptedWords(from: acceptedChunk)
             self?.recordSuggestionAcceptedIfFirstChunk(of: sessionForAcceptance)
+            self?.completionLog?.noteAccepted(acceptedChunk)
         }
 
         // The insert just made every geometry cache built from pre-insert reads stale: child-run

@@ -23,6 +23,7 @@ struct MenuBarView: View {
     @ObservedObject var powerSourceMonitor: PowerSourceMonitor
     let appUpdateManager: AppUpdateManager
     let onOpenSettings: () -> Void
+    let onOpenCompletionLog: () -> Void
     let onReportFeedback: () -> Void
 
     /// Captures the popover's host window so `Button` actions that open another window can dismiss
@@ -36,8 +37,8 @@ struct MenuBarView: View {
     private var certaintyFloor = LlamaSuggestionEngine.defaultSequenceProbabilityFloor
     @AppStorage(LlamaSuggestionEngine.keepsFirstWordOverrideKey)
     private var keepsFirstWord = LlamaSuggestionEngine.defaultKeepsFirstWord
-    @AppStorage(WritingSampleCollector.enabledDefaultsKey)
-    private var collectsWritingSamples = false
+    @AppStorage(LlamaSuggestionEngine.recordsCompletionsKey)
+    private var recordsCompletions = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -447,19 +448,16 @@ struct MenuBarView: View {
         Toggle("Always suggest the next word", isOn: $keepsFirstWord)
             .help("Show at least one word even when the model is unsure of it, unless it expects the text to end.")
         HStack {
-            Toggle("Collect writing samples", isOn: $collectsWritingSamples)
-                .help("Save what the model saw, what it suggested and what you typed next, on this Mac only, "
-                    + "to evaluate suggestions on your own writing.")
-            if collectsWritingSamples {
-                Spacer(minLength: 0)
-                Button("Show") {
-                    let folder = WritingSampleCollector.defaultDirectory()
-                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(folder)
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
+            Toggle("Record completions", isOn: $recordsCompletions)
+                .help("Keep the last 100 completions (prompt, output, screen capture, what you typed next) on this Mac "
+                    + "to inspect them. ⌃⌥B saves the latest one permanently.")
+            Spacer(minLength: 0)
+            Button("Recent…") {
+                popoverDismisser.dismiss()
+                onOpenCompletionLog()
             }
+            .buttonStyle(.borderless)
+            .font(.caption)
         }
     }
 

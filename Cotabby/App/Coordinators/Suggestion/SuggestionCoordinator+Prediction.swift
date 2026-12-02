@@ -427,7 +427,9 @@ extension SuggestionCoordinator {
                 }
                 if self.workController.isCurrent(workID), self.state != .generating {
                     let shown = self.state == .ready ? self.interactionState.activeSession?.remainingText : nil
-                    self.sampleCollector?.record(request, shownText: shown)
+                    var hiddenReason: String?
+                    if case let .hidden(reason) = self.overlayController.state { hiddenReason = reason }
+                    self.completionLog?.record(request, result: result, shownText: shown, hiddenReason: hiddenReason)
                 }
             } catch SuggestionClientError.cancelled {
                 if self.workController.isCurrent(workID) { self.clearTypingPrediction() }

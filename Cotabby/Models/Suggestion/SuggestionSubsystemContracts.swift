@@ -299,9 +299,10 @@ protocol SuggestionStatusIndicating: AnyObject {
     func hide()
 }
 
-/// Receives each finished suggestion request so real writing can be collected for evaluation
-/// (`WritingSampleCollector`).
+/// Receives each finished suggestion request, and what the user accepted, for the completion log
+/// (`CompletionLogRecorder`).
 @MainActor
-protocol SuggestionSampleCollecting: AnyObject {
-    func record(_ request: SuggestionRequest, shownText: String?)
+protocol SuggestionCompletionLogging: AnyObject {
+    func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?)
+    func noteAccepted(_ text: String)
 }

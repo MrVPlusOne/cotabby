@@ -19,6 +19,9 @@ struct SuggestionResult: Equatable, Sendable {
     /// engines drop leading spaces, so their results leave this false and `GhostSpaceBoundary`
     /// decides from the characters on either side instead.
     let spacingIsExact: Bool
+    /// Token-level record of the generation for the completion log (llama engine only, and only
+    /// while recording is on).
+    var trace: GenerationTrace?
 
     // This immutable Sendable value is also constructed by pure candidate-reconciliation rules.
     // Construction needs no UI actor; engine delivery and presentation remain main-actor owned.

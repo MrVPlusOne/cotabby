@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let inlineCommandCoordinator: InlineCommandCoordinator
     let welcomeCoordinator: WelcomeCoordinator
     let settingsCoordinator: SettingsCoordinator
+    let completionLogWindowCoordinator: CompletionLogWindowCoordinator
+    private var saveCompletionHotKey: GlobalHotKey?
 
     private let statusIndicatorController: ModelStatusIndicatorController
     private let focusDebugOverlayController: FocusDebugOverlayController?
@@ -60,9 +62,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         inlineCommandCoordinator = environment.inlineCommandCoordinator
         welcomeCoordinator = environment.welcomeCoordinator
         settingsCoordinator = environment.settingsCoordinator
+        let completionLog = environment.completionLogRecorder
+        completionLogWindowCoordinator = CompletionLogWindowCoordinator(
+            store: completionLog.store,
+            replayer: CompletionReplayer(runtimeManager: environment.runtimeManager, store: completionLog.store)
+        )
         statusIndicatorController = environment.statusIndicatorController
         focusDebugOverlayController = environment.focusDebugOverlayController
         super.init()
+        saveCompletionHotKey = GlobalHotKey.saveLatestCompletion { [weak completionLog] in
+            completionLog?.flagLatest()
+        }
 
         // These closures bridge events across subsystems without forcing those subsystems
         // to know about each other directly.

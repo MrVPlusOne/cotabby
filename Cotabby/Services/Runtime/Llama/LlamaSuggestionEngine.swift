@@ -54,6 +54,14 @@ final class LlamaSuggestionEngine {
         return defaults.bool(forKey: keepsFirstWordOverrideKey)
     }
 
+    /// The completion log (menu: "Record completions", on by default) needs each generation's
+    /// token trace; the per-token probabilities it reads cost two vocabulary passes per token.
+    static let recordsCompletionsKey = "cotabbyRecordCompletions"
+
+    static func resolvedRecordsCompletions(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: recordsCompletionsKey) as? Bool ?? true
+    }
+
     static func resolvedSequenceProbabilityFloor(_ defaults: UserDefaults = .standard) -> Double {
         guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else {
             return defaultSequenceProbabilityFloor
@@ -216,7 +224,7 @@ final class LlamaSuggestionEngine {
                     "max_tokens": .stringConvertible(request.maxPredictionTokens)
                 ]) { _, new in new }
             )
-            return SuggestionResult(
+            var result = SuggestionResult(
                 generation: request.generation,
                 rawText: rawSuggestion,
                 text: normalizedSuggestion,
@@ -226,6 +234,8 @@ final class LlamaSuggestionEngine {
                 // the lack of one) is the model's own word boundary.
                 spacingIsExact: true
             )
+            result.trace = output.trace
+            return result
         } catch is CancellationError {
             CotabbyLogger.suggestion.debug("Llama generation cancelled", metadata: baseMetadata)
             throw SuggestionClientError.cancelled
@@ -298,6 +308,7 @@ final class LlamaSuggestionEngine {
             confidenceFloor: resolvedConfidenceFloor(),
             sequenceProbabilityFloor: certaintyFloor,
             keepsFirstWord: resolvedKeepsFirstWord(),
+            recordsTrace: resolvedRecordsCompletions(),
             // The word-count minimum kept a sentence end from stopping a short ghost so lengths
             // stayed even. With the certainty stop deciding length, a sentence end is where the
             // suggestion should end, however short.

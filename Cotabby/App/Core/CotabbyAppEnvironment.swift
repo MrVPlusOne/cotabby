@@ -16,6 +16,7 @@ final class CotabbyAppEnvironment {
     // otherwise deallocate as soon as `init` returns.
     let permissionManager: PermissionManager
     let runtimeModel: RuntimeBootstrapModel
+    let runtimeManager: LlamaRuntimeManager
     let modelDownloadManager: ModelDownloadManager
     let focusModel: FocusTrackingModel
     let inputMonitor: InputMonitor
@@ -46,6 +47,7 @@ final class CotabbyAppEnvironment {
     let typingHistoryStore: TypingHistoryStore
     let settingsCoordinator: SettingsCoordinator
     let statusIndicatorController: ModelStatusIndicatorController
+    let completionLogRecorder: CompletionLogRecorder
     let focusDebugOverlayController: FocusDebugOverlayController?
 
     private var cancellables = Set<AnyCancellable>()
@@ -289,6 +291,11 @@ final class CotabbyAppEnvironment {
         let symSpellCorrector = SymSpellCorrector(
             preloadLanguage: nil
         )
+        let completionLogRecorder = CompletionLogRecorder(
+            store: CompletionLogStore(directory: CompletionLogStore.defaultDirectory()),
+            focusPublisher: focusModel.snapshotPublisher,
+            modelName: { [weak runtimeModel] in runtimeModel?.selectedModelFilename }
+        )
         let suggestionCoordinator = SuggestionCoordinator(
             permissionManager: permissionManager,
             lowPowerModeProvider: lowPowerModeMonitor,
@@ -310,11 +317,7 @@ final class CotabbyAppEnvironment {
             qualityMetricsStore: qualityMetricsStore,
             historyProvider: typingHistoryStore,
             statusIndicator: statusIndicatorController,
-            sampleCollector: WritingSampleCollector(
-                focusPublisher: focusModel.snapshotPublisher,
-                directory: WritingSampleCollector.defaultDirectory(),
-                modelName: { [weak runtimeModel] in runtimeModel?.selectedModelFilename }
-            )
+            completionLog: completionLogRecorder
         )
 
         // The emoji picker is a sibling to the suggestion coordinator. It reuses the input monitor,
@@ -362,6 +365,7 @@ final class CotabbyAppEnvironment {
 
         self.permissionManager = permissionManager
         self.runtimeModel = runtimeModel
+        self.runtimeManager = runtimeManager
         self.modelDownloadManager = modelDownloadManager
         self.focusModel = focusModel
         self.inputMonitor = inputMonitor
@@ -387,6 +391,7 @@ final class CotabbyAppEnvironment {
         self.typingHistoryStore = typingHistoryStore
         self.settingsCoordinator = settingsCoordinator
         self.statusIndicatorController = statusIndicatorController
+        self.completionLogRecorder = completionLogRecorder
         self.focusDebugOverlayController = CotabbyDebugOptions.areOverlaysAvailable
             ? FocusDebugOverlayController()
             : nil
