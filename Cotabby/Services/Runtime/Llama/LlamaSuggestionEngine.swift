@@ -34,6 +34,22 @@ final class LlamaSuggestionEngine {
     static let confidenceFloorOverrideKey = "cotabbyConfidenceFloorOverride"
     static let argmaxStopDisabledKey = "cotabbyArgmaxStopDisabled"
 
+    /// Shipped certainty stop (see `CertaintyStopPolicy`): a suggestion ends before the token that
+    /// would make the whole continuation less than this likely. On the phrase benchmark (Qwen3.5 4B,
+    /// 140 English sentences with screen text) it cut ghosts from 5.5 to 1.7 words and raised the
+    /// share that is right in full from 9% to 42%; 77% of positions still get a suggestion, and
+    /// next-word accuracy moved from 45.6% to 41.8%. 0.1 keeps more suggestions (94%) but only 30%
+    /// are right in full; 0.3 is right in full 49% of the time but shows at only 61% of positions.
+    static let defaultSequenceProbabilityFloor = 0.2
+    static let sequenceProbabilityFloorOverrideKey = "cotabbySequenceProbabilityFloor"
+
+    static func resolvedSequenceProbabilityFloor(_ defaults: UserDefaults = .standard) -> Double {
+        guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else {
+            return defaultSequenceProbabilityFloor
+        }
+        return defaults.double(forKey: sequenceProbabilityFloorOverrideKey)
+    }
+
     static func resolvedConfidenceFloor(_ defaults: UserDefaults = .standard) -> Double {
         guard defaults.object(forKey: confidenceFloorOverrideKey) != nil else {
             return defaultConfidenceFloor
@@ -268,6 +284,7 @@ final class LlamaSuggestionEngine {
                 trailingText: request.context.trailingText
             ),
             confidenceFloor: resolvedConfidenceFloor(),
+            sequenceProbabilityFloor: resolvedSequenceProbabilityFloor(),
             sentenceStopMinimumWords: request.wordRange?.lowWords ?? 0,
             stopAtArgmaxEOG: resolvedStopAtArgmaxEOG()
         )

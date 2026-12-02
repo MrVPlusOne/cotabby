@@ -188,9 +188,12 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     /// Average per-token log-probability below which a completion is suppressed as low-confidence.
     /// Defaults to -infinity, which disables suppression entirely.
     var confidenceFloor: Double = -.infinity
+    /// Joint probability below which decoding stops before the next token (see
+    /// `CertaintyStopPolicy`). Zero turns the stop off.
+    var sequenceProbabilityFloor: Double = 0
     /// Whether the engine should compute per-token log-probabilities at all. They cost two
-    /// O(vocab) passes per token and only the confidence gate reads them.
-    nonisolated var computesLogprob: Bool { confidenceFloor > -.infinity }
+    /// O(vocab) passes per token and only the confidence gate and the certainty stop read them.
+    nonisolated var computesLogprob: Bool { confidenceFloor > -.infinity || sequenceProbabilityFloor > 0 }
 
     /// Minimum tokens generated before the sentence-boundary early stop may fire. Guards against
     /// degenerate instant stops (e.g. a lone leading period). Lives here so length presets can tune

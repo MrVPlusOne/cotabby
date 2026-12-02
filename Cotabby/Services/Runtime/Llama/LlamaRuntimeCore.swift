@@ -390,6 +390,21 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 replayTokens += 1
                 continue
             }
+            // Stop before the token that would make the whole continuation less likely than the
+            // floor; the retained KV tail may run one token past the returned text, as after the
+            // argmax-EOG stop.
+            if CertaintyStopPolicy.dropsBelowFloor(
+                sumLogprob: sumLogprob,
+                nextLogprob: Double(result.logprob),
+                floor: options.sequenceProbabilityFloor
+            ) {
+                generatedText = CertaintyStopPolicy.keptText(
+                    generatedText,
+                    rejectedPiece: String(buffer.text.dropFirst(generatedText.count))
+                )
+                stopReason = "low_certainty"
+                break
+            }
             generatedText = buffer.text
             tokensGenerated += 1
             sumLogprob += Double(result.logprob)
