@@ -380,15 +380,14 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             // Stop before the token that would make the whole continuation less likely than the
             // floor; the retained KV tail may run one token past the returned text, as after the
             // argmax-EOG stop.
-            if CertaintyStopPolicy.dropsBelowFloor(
+            if let kept = CertaintyStopPolicy.endingText(
+                generatedText,
+                rejectedPiece: String(buffer.text.dropFirst(generatedText.count)),
                 sumLogprob: sumLogprob,
                 nextLogprob: Double(result.logprob),
-                floor: options.sequenceProbabilityFloor
+                options: options
             ) {
-                generatedText = CertaintyStopPolicy.keptText(
-                    generatedText,
-                    rejectedPiece: String(buffer.text.dropFirst(generatedText.count))
-                )
+                generatedText = kept
                 stopReason = "low_certainty"
                 break
             }

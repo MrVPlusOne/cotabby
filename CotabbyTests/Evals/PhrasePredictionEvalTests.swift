@@ -31,6 +31,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
             value: Double(environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] ?? "")
                 ?? LlamaSuggestionEngine.defaultSequenceProbabilityFloor
         )
+        replayArgumentDomain[LlamaSuggestionEngine.keepsFirstWordOverrideKey] = environment["COTABBY_PHRASE_KEEP_FIRST_WORD"]
+            .map { $0 == "1" } ?? LlamaSuggestionEngine.defaultKeepsFirstWord
         defaults.setVolatileDomain(replayArgumentDomain, forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(previousArgumentDomain, forName: UserDefaults.argumentDomain) }
         let corpusURL = try options.corpusURL ?? XCTUnwrap(Bundle(for: Self.self).url(forResource: "phrase-prediction-1337", withExtension: "json"))
@@ -73,6 +75,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         configurationRecord["confidenceFloor"] = String(LlamaSuggestionEngine.resolvedConfidenceFloor())
         configurationRecord["stopAtArgmaxEOG"] = String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG())
         configurationRecord["sequenceProbabilityFloor"] = String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor())
+        configurationRecord["keepsFirstWord"] = String(LlamaSuggestionEngine.resolvedKeepsFirstWord())
         configurationRecord["enginePreferenceSource"] = "test-process argument domain; product defaults"
         configurationRecord["selectionSplit"] = options.split
         configurationRecord["selectionSplitSeed"] = String(options.splitSeed)
@@ -136,7 +139,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
         // verify their effective values without writing to the user's persisted preferences.
         guard configurationRecord["confidenceFloor"] == String(LlamaSuggestionEngine.resolvedConfidenceFloor()),
               configurationRecord["stopAtArgmaxEOG"] == String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG()),
-              configurationRecord["sequenceProbabilityFloor"] == String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor()) else {
+              configurationRecord["sequenceProbabilityFloor"] == String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor()),
+              configurationRecord["keepsFirstWord"] == String(LlamaSuggestionEngine.resolvedKeepsFirstWord()) else {
             throw Options.invalid("Generation preferences changed during replay; rerun with stable settings")
         }
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

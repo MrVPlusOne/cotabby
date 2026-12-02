@@ -35,6 +35,7 @@ final class LlamaRuntimeModelsTests: XCTestCase {
             ("Qwen3.5-2B-Base.i1-Q6_K.gguf", "Qwen3.5 2B"),
             ("Qwen3.5-4B-Base.i1-Q5_K_M.gguf", "Qwen3.5 4B"),
             ("gemma-4-E4B.i1-Q4_K_M.gguf", "Gemma 4 E4B"),
+            ("Qwen3.5-9B-Base.i1-Q4_K_M.gguf", "Qwen3.5 9B"),
             // Retired models fall back to their raw filename like any unknown local GGUF.
             ("gemma-4-E2B.i1-Q6_K.gguf", "gemma-4-E2B.i1-Q6_K.gguf"),
             ("Qwen3.5-2B-Base.i1-Q4_K_M.gguf", "Qwen3.5-2B-Base.i1-Q4_K_M.gguf"),

@@ -94,6 +94,10 @@ enum RuntimeModelCatalog {
             return "Qwen3.5 2B"
         case "Qwen3.5-4B-Base.i1-Q5_K_M.gguf":
             return "Qwen3.5 4B"
+        // Not in the download catalog: a larger option for Macs with memory to spare, added by
+        // placing the file in the models folder.
+        case "Qwen3.5-9B-Base.i1-Q4_K_M.gguf":
+            return "Qwen3.5 9B"
         case "gemma-4-E4B.i1-Q4_K_M.gguf":
             return "Gemma 4 E4B"
         default:
@@ -191,6 +195,8 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     /// Joint probability below which decoding stops before the next token (see
     /// `CertaintyStopPolicy`). Zero turns the stop off.
     var sequenceProbabilityFloor: Double = 0
+    /// Lets the certainty stop cut only after the first whole word (see `CertaintyStopPolicy`).
+    var keepsFirstWord: Bool = false
     /// Whether the engine should compute per-token log-probabilities at all. They cost two
     /// O(vocab) passes per token and only the confidence gate and the certainty stop read them.
     nonisolated var computesLogprob: Bool { confidenceFloor > -.infinity || sequenceProbabilityFloor > 0 }

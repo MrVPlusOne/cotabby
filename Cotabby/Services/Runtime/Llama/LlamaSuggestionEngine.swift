@@ -43,6 +43,17 @@ final class LlamaSuggestionEngine {
     static let defaultSequenceProbabilityFloor = 0.2
     static let sequenceProbabilityFloorOverrideKey = "cotabbySequenceProbabilityFloor"
 
+    /// Shipped first-word rule for the certainty stop (see `CertaintyStopPolicy.endingText`).
+    static let defaultKeepsFirstWord = true
+    static let keepsFirstWordOverrideKey = "cotabbyCertaintyKeepsFirstWord"
+
+    static func resolvedKeepsFirstWord(_ defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: keepsFirstWordOverrideKey) != nil else {
+            return defaultKeepsFirstWord
+        }
+        return defaults.bool(forKey: keepsFirstWordOverrideKey)
+    }
+
     static func resolvedSequenceProbabilityFloor(_ defaults: UserDefaults = .standard) -> Double {
         guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else {
             return defaultSequenceProbabilityFloor
@@ -270,7 +281,8 @@ final class LlamaSuggestionEngine {
     /// One shared mapping from a request to engine options so prewarm prefills decode under the
     /// exact sampling fingerprint the following generation will validate its KV reuse against.
     private static func makeGenerationOptions(for request: SuggestionRequest) -> LlamaGenerationOptions {
-        LlamaGenerationOptions(
+        let certaintyFloor = resolvedSequenceProbabilityFloor()
+        return LlamaGenerationOptions(
             maxPredictionTokens: request.maxPredictionTokens,
             temperature: request.temperature,
             topK: request.topK,
@@ -284,8 +296,12 @@ final class LlamaSuggestionEngine {
                 trailingText: request.context.trailingText
             ),
             confidenceFloor: resolvedConfidenceFloor(),
-            sequenceProbabilityFloor: resolvedSequenceProbabilityFloor(),
-            sentenceStopMinimumWords: request.wordRange?.lowWords ?? 0,
+            sequenceProbabilityFloor: certaintyFloor,
+            keepsFirstWord: resolvedKeepsFirstWord(),
+            // The word-count minimum kept a sentence end from stopping a short ghost so lengths
+            // stayed even. With the certainty stop deciding length, a sentence end is where the
+            // suggestion should end, however short.
+            sentenceStopMinimumWords: certaintyFloor > 0 ? 0 : request.wordRange?.lowWords ?? 0,
             stopAtArgmaxEOG: resolvedStopAtArgmaxEOG()
         )
     }
