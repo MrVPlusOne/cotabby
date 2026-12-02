@@ -361,21 +361,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             }
 
             let result = engine.sampleNext(sequenceID)
-
-            if result.was_cancelled {
-                stopReason = "engine_cancelled"
-                break
-            }
-            if result.is_eos {
-                stopReason = "eos"
-                break
-            }
-            // The raw distribution's most-likely token is end-of-generation: the model wants to
-            // stop here even though the stochastic sampler drew something else. Finalize with the
-            // text accumulated so far and discard the sampled-but-unwanted token; this is the
-            // anti-rambling stop the sentence classifier cannot express (lists, fragments, code).
-            if options.stopAtArgmaxEOG, result.argmax_is_eog {
-                stopReason = "argmax_eog"
+            if let reason = Self.endingReason(of: result, options: options) {
+                stopReason = reason
                 break
             }
 
@@ -443,6 +430,24 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         )
 
         return Self.generationOutput(text: generatedText, sumLogprob: sumLogprob, tokensGenerated: tokensGenerated, options: options)
+    }
+
+    /// Why a sampled token ends generation before it is used, or nil to keep it.
+    private static func endingReason(of result: SampleResult, options: LlamaGenerationOptions) -> String? {
+        if result.was_cancelled {
+            return "engine_cancelled"
+        }
+        if result.is_eos {
+            return "eos"
+        }
+        // The raw distribution's most-likely token is end-of-generation: the model wants to
+        // stop here even though the stochastic sampler drew something else. Finalize with the
+        // text accumulated so far and discard the sampled-but-unwanted token; this is the
+        // anti-rambling stop the sentence classifier cannot express (lists, fragments, code).
+        if options.stopAtArgmaxEOG, result.argmax_is_eog {
+            return "argmax_eog"
+        }
+        return nil
     }
 
     /// Confidence affects the returned value after decode; it must not change retained KV state.
