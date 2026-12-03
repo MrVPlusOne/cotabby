@@ -2,8 +2,9 @@ import Combine
 import XCTest
 @testable import Cotabby
 
-/// The completion log keeps the last 100 requests (repeats counted, not stored twice), keeps
-/// saved ones forever, and fills in what the user typed after each recorded point.
+/// The completion log keeps the last 100 requests (repeats counted, not stored twice), keeps older
+/// ones that know what the user typed next (thinned with age), keeps saved ones forever, and fills
+/// in what the user typed after each recorded point.
 @MainActor
 final class CompletionLogTests: XCTestCase {
     private var directory: URL!
@@ -39,6 +40,54 @@ final class CompletionLogTests: XCTestCase {
         let reloaded = CompletionLogStore(directory: directory)
         XCTAssertEqual(reloaded.records.count, CompletionLogStore.recentLimit + 1)
         XCTAssertTrue(try XCTUnwrap(reloaded.record(withID: savedID)).saved)
+    }
+
+    /// A record leaving the recent window stays (in `kept/`, without its screen capture) only when it
+    /// knows what the user typed next, since only those can serve as evaluation examples.
+    func test_recordsLeavingTheRecentWindowAreKeptOnlyWithWhatTheUserTypedNext() async throws {
+        let store = CompletionLogStore(directory: directory)
+        let withReference = store.add(record(prompt: "See you at the", key: "ref"), screenshot: try tinyImage())
+        store.update(withReference) { $0.outcome.typedNext = " office tomorrow." }
+        let withoutReference = store.add(record(prompt: "Thanks for", key: "none"), screenshot: nil)
+        for index in 0..<CompletionLogStore.recentLimit {
+            store.add(record(prompt: "p\(index)", key: "k\(index)"), screenshot: nil)
+        }
+
+        let kept = try XCTUnwrap(store.record(withID: withReference))
+        XCTAssertEqual(kept.folder, .kept)
+        XCTAssertNil(kept.screenshotFile)
+        XCTAssertNil(store.record(withID: withoutReference))
+        XCTAssertEqual(store.records.filter { $0.folder == .recent }.count, CompletionLogStore.recentLimit)
+
+        await store.flush()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("images").path), [],
+                       "the capture of a kept record is deleted")
+        store.clearRecent()
+        await store.flush()
+        let reloaded = CompletionLogStore(directory: directory)
+        XCTAssertEqual(reloaded.records.map(\.id), [withReference], "clearing recent records leaves kept ones")
+    }
+
+    /// Among records equally far apart, an old one goes before a recent one: the gap it leaves is
+    /// small next to its age. Ages in hours, newest first; the newest and oldest always stay.
+    func test_thinningDropsTheRecordMostCrowdedForItsAge() {
+        let now = Date()
+        let dates = [1.0, 2, 3, 50, 100, 101, 102].map { now.addingTimeInterval(-$0 * 3600) }
+        XCTAssertEqual(CompletionLogStore.thinningIndex(dates, now: now), 5)
+        XCTAssertNil(CompletionLogStore.thinningIndex(Array(dates.prefix(2)), now: now))
+    }
+
+    /// Thinning an hourly record of two months down to 200 keeps the last day dense and still
+    /// reaches back to the oldest weeks, instead of keeping only the newest 200 hours.
+    func test_thinningSpreadsKeptRecordsOverTime() {
+        let now = Date()
+        var dates = (1...(60 * 24)).map { now.addingTimeInterval(-Double($0) * 3600) }
+        while dates.count > 200, let index = CompletionLogStore.thinningIndex(dates, now: now) {
+            dates.remove(at: index)
+        }
+        let ageInDays = dates.map { now.timeIntervalSince($0) / 86400 }
+        XCTAssertGreaterThan(ageInDays.filter { $0 <= 1 }.count, 20)
+        XCTAssertGreaterThan(ageInDays.filter { $0 > 30 }.count, 10)
     }
 
     func test_continuationWaitsForEnoughTextAndRejectsEditedText() {
@@ -121,6 +170,14 @@ final class CompletionLogTests: XCTestCase {
         recorder.record(request, result: SuggestionResult(generation: 1, rawText: "", text: "", latency: 0),
                         shownText: nil, hiddenReason: nil)
         XCTAssertTrue(store.records.isEmpty)
+    }
+
+    private func tinyImage() throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        return try XCTUnwrap(context.makeImage())
     }
 
     private func record(prompt: String, key: String) -> CompletionRecord {

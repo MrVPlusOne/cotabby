@@ -2,15 +2,17 @@ import AppKit
 import SwiftUI
 
 /// File overview:
-/// The "Recent Completions" window: the last completions (and every saved one) on the left; on the
-/// right, what one completion was given, what the model did token by token, what was shown, what
-/// the user typed next, and controls to save it with a comment, copy it for an AI, or replay it.
+/// The "Recent Completions" window: the last completions and every saved one on the left (older
+/// ones kept for evaluation under Kept); on the right, what one completion was given, what the
+/// model did token by token, what was shown, what the user typed next, and controls to save it
+/// with a comment, copy it for an AI, or replay it.
 struct CompletionLogView: View {
     @ObservedObject var store: CompletionLogStore
     let replayer: CompletionReplayer
 
     enum Filter: String, CaseIterable, Identifiable {
         case recent = "Recent"
+        case kept = "Kept"
         case saved = "Saved"
         var id: String { rawValue }
     }
@@ -19,7 +21,18 @@ struct CompletionLogView: View {
     @State private var selection: String?
 
     private var visible: [CompletionRecord] {
-        filter == .saved ? store.records.filter(\.saved) : store.records
+        switch filter {
+        case .recent: store.records.filter { $0.folder != .kept }
+        case .kept: store.records.filter { $0.folder == .kept }
+        case .saved: store.records.filter(\.saved)
+        }
+    }
+
+    private var counts: String {
+        let folders = store.records.map(\.folder)
+        return [CompletionRecord.Folder.recent, .kept, .saved]
+            .map { folder in "\(folders.filter { $0 == folder }.count) \(folder.rawValue)" }
+            .joined(separator: " · ")
     }
 
     var body: some View {
@@ -35,7 +48,7 @@ struct CompletionLogView: View {
                     CompletionRowView(record: record).tag(record.id)
                 }
                 HStack {
-                    Text("\(store.records.filter { !$0.saved }.count) recent · \(store.records.filter(\.saved).count) saved")
+                    Text(counts)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()

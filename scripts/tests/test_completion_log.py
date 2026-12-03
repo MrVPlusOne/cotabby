@@ -29,8 +29,10 @@ class CompletionLogTests(unittest.TestCase):
         log = pathlib.Path(self.temp.name) / "log"
         (log / "saved").mkdir(parents=True)
         (log / "recent").mkdir()
+        (log / "kept").mkdir()
         (log / "saved" / "a.json").write_text(json.dumps(record("aaaa1111", "See you at the", " station tomorrow morning. Then")))
-        (log / "saved" / "b.json").write_text(json.dumps(record("bbbb2222", "我们明天", "上午十点在会议室见面吧。", shown="下午")))
+        # Kept automatically (not saved): corpora use it like a saved record.
+        (log / "kept" / "b.json").write_text(json.dumps(record("bbbb2222", "我们明天", "上午十点在会议室见面吧。", shown="下午", saved=False)))
         (log / "recent" / "c.json").write_text(json.dumps(record("cccc3333", "Thanks for", None, saved=False)))
         self.log = str(log)
 
@@ -64,10 +66,10 @@ class CompletionLogTests(unittest.TestCase):
 
     def test_judge_sheet_carries_the_live_suggestion_and_comment(self):
         self.run_script("judge", "--out", self.temp.name)
-        rows = [json.loads(l) for l in (pathlib.Path(self.temp.name) / "judge.jsonl").read_text().splitlines()]
+        rows = {json.loads(l)["id"]: json.loads(l) for l in (pathlib.Path(self.temp.name) / "judge.jsonl").read_text().splitlines()}
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0]["suggestions"]["live"], " office")
-        self.assertEqual(rows[0]["comment"], "wrong place")
+        self.assertEqual(rows["completion-aaaa1111"]["suggestions"]["live"], " office")
+        self.assertEqual(rows["completion-aaaa1111"]["comment"], "wrong place")
 
 
 if __name__ == "__main__":

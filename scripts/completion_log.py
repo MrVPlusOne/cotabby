@@ -4,15 +4,17 @@ completions into benchmark corpora and an AI-judge sheet.
 
 The app records each completion (exact prompt, inputs, token probabilities, what was shown, what
 the user typed next) under ~/Library/Application Support/Cotabby Dev/CompletionLog: `recent/`
-holds the last 100, `saved/` the ones marked in the Recent Completions window or with ctrl-opt-B.
+holds the last 100, `kept/` up to 2,000 older ones that know what the user typed next (thinned so
+older months keep fewer), and `saved/` the ones marked in the Recent Completions window or with
+ctrl-opt-B.
 
   last [N]        Markdown of the N most recent completions (default 3), for pasting to an AI.
-  stats           Where time and suggestions go: latency, how often the prompt was rebuilt and
+  stats           Where time and suggestions go in recent and saved completions: latency, how often the prompt was rebuilt and
                   why (screen text changed, typed text edited, new field), and why shown
                   suggestions went away.
   show ID         Markdown of one completion (an id prefix is enough).
   corpus          phrase_eval corpora (one per language) whose reference is what the user typed
-                  next, from saved completions (or every completion with --all):
+                  next, from kept and saved completions (or every completion with --all):
                       python3 scripts/completion_log.py corpus --out build/completions
                       python3 scripts/phrase_eval.py run --corpus build/completions/completions-en.json --model ...
   judge           A JSONL sheet and rubric for an AI judge: context, screen text, the suggestion
@@ -48,8 +50,7 @@ useful could be predicted, else 0. Return JSON lines:
 """
 
 
-def load(log_dir, saved_only=False):
-    folders = ["saved"] if saved_only else ["recent", "saved"]
+def load(log_dir, folders=("recent", "kept", "saved")):
     records = []
     for folder in folders:
         for path in sorted((pathlib.Path(log_dir) / folder).glob("*.json")):
@@ -147,7 +148,8 @@ def reference(record, lang):
 
 
 def corpus(args):
-    records = [r for r in load(args.log, saved_only=not args.all) if r["outcome"].get("typedNext")]
+    folders = ("recent", "kept", "saved") if args.all else ("kept", "saved")
+    records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext")]
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     phrases = collections.defaultdict(list)
@@ -179,7 +181,8 @@ def corpus(args):
 
 
 def judge(args):
-    records = [r for r in load(args.log, saved_only=not args.all) if r["outcome"].get("typedNext")]
+    folders = ("recent", "kept", "saved") if args.all else ("kept", "saved")
+    records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext")]
     extra = collections.defaultdict(dict)
     for report_path in args.report or []:
         label, _, path = report_path.partition("=")
@@ -215,14 +218,14 @@ def main():
     for name in ("corpus", "judge"):
         command = commands.add_parser(name)
         command.add_argument("--out", default="build/completions")
-        command.add_argument("--all", action="store_true", help="Use every recorded completion, not only saved ones")
+        command.add_argument("--all", action="store_true", help="Also use recent completions, not only kept and saved ones")
         if name == "judge":
             command.add_argument("--report", action="append", help="label=path/to/report.json from phrase_eval on the corpus")
     args = parser.parse_args()
     if args.command == "last":
         print("\n\n".join(markdown(r) for r in load(args.log)[: args.count]))
     elif args.command == "stats":
-        print(stats(load(args.log)))
+        print(stats(load(args.log, ("recent", "saved"))))
     elif args.command == "show":
         matches = [r for r in load(args.log) if r["id"].startswith(args.id)]
         print(markdown(matches[0]) if matches else f"No completion with id {args.id}")

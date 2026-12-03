@@ -4,10 +4,13 @@ import Foundation
 import Logging
 
 /// File overview:
-/// The completion log on disk: `recent/` keeps the last `recentLimit` records (oldest deleted
-/// first), `saved/` keeps the ones the user marked (never pruned), and `images/` holds screen
-/// captures shared by the records that point at them. One JSON file per record, so marking,
-/// commenting and replaying rewrite one small file. Everything stays on this Mac.
+/// The completion log on disk: `recent/` keeps the last `recentLimit` records, `saved/` keeps the
+/// ones the user marked (never pruned), and `images/` holds screen captures shared by the records
+/// that point at them. A record leaving the recent window moves to `kept/` when it knows what the
+/// user typed next, the reference an evaluation needs, and is deleted otherwise. `kept/` holds at
+/// most `keptLimit` records, thinned so older months keep fewer than recent days. One JSON file
+/// per record, so marking, commenting and replaying rewrite one small file. Everything stays on
+/// this Mac.
 ///
 /// The in-memory list is the source for the viewer; file work runs off the main actor in order.
 @MainActor
@@ -16,6 +19,7 @@ final class CompletionLogStore: ObservableObject {
     nonisolated deinit {}
 
     static let recentLimit = 100
+    static let keptLimit = 2000
 
     /// Newest first.
     @Published private(set) var records: [CompletionRecord] = []
@@ -65,22 +69,22 @@ final class CompletionLogStore: ObservableObject {
         }
         records.insert(record, at: 0)
         persist(record)
-        pruneRecent()
+        prune()
         return record.id
     }
 
     func update(_ id: String, _ change: (inout CompletionRecord) -> Void) {
         guard let index = records.firstIndex(where: { $0.id == id }) else { return }
-        let wasSaved = records[index].saved
+        let oldFolder = records[index].folder
         change(&records[index])
         let record = records[index]
-        if wasSaved != record.saved {
+        if oldFolder != record.folder {
             enqueue { [directory] in
-                try? FileManager.default.removeItem(at: Self.fileURL(for: record.id, saved: wasSaved, in: directory))
+                try? FileManager.default.removeItem(at: Self.fileURL(for: record.id, folder: oldFolder, in: directory))
             }
         }
         persist(record)
-        if wasSaved && !record.saved { pruneRecent() }
+        if oldFolder == .saved && record.folder != .saved { prune() }
     }
 
     func delete(_ id: String) {
@@ -89,10 +93,10 @@ final class CompletionLogStore: ObservableObject {
         removeFiles(of: record)
     }
 
-    /// Deletes every recent record; saved ones stay.
+    /// Deletes every recent record; saved and kept ones stay.
     func clearRecent() {
-        let recent = records.filter { !$0.saved }
-        records.removeAll { !$0.saved }
+        let recent = records.filter { $0.folder == .recent }
+        records.removeAll { $0.folder == .recent }
         recent.forEach(removeFiles)
     }
 
@@ -105,21 +109,52 @@ final class CompletionLogStore: ObservableObject {
         await writeChain?.value
     }
 
+    /// Which of the kept records (newest first) to drop when there are too many: the one whose
+    /// removal leaves the smallest gap for its age. That keeps the spacing between kept records
+    /// proportional to their age, so a week-old stretch keeps about as many as the month before it
+    /// and the set reaches back months instead of holding only the last few days. The newest and
+    /// the oldest always stay.
+    nonisolated static func thinningIndex(_ dates: [Date], now: Date) -> Int? {
+        guard dates.count > 2 else { return nil }
+        func crowding(_ index: Int) -> Double {
+            dates[index - 1].timeIntervalSince(dates[index + 1]) / max(now.timeIntervalSince(dates[index]), 1)
+        }
+        return (1..<(dates.count - 1)).min { crowding($0) < crowding($1) }
+    }
+
     // MARK: - Private
 
-    private func pruneRecent() {
-        let recent = records.filter { !$0.saved }
-        guard recent.count > Self.recentLimit else { return }
-        for record in recent.dropFirst(Self.recentLimit) {
+    private func prune() {
+        for record in records.filter({ $0.folder == .recent }).dropFirst(Self.recentLimit) {
+            if record.outcome.typedNext != nil {
+                keep(record)
+            } else {
+                records.removeAll { $0.id == record.id }
+                removeFiles(of: record)
+            }
+        }
+        var kept = records.filter { $0.folder == .kept }.sorted { $0.createdAt > $1.createdAt }
+        while kept.count > Self.keptLimit, let index = Self.thinningIndex(kept.map(\.createdAt), now: Date()) {
+            let record = kept.remove(at: index)
             records.removeAll { $0.id == record.id }
             removeFiles(of: record)
         }
     }
 
+    /// Moves a record leaving the recent window to `kept/`, without its screen capture: a capture
+    /// is about 1 MB, and the screen text read from it stays in the record and its prompt.
+    private func keep(_ record: CompletionRecord) {
+        guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
+        records[index].keptAt = Date()
+        records[index].screenshotFile = nil
+        removeFiles(of: record)
+        persist(records[index])
+    }
+
     private func removeFiles(of record: CompletionRecord) {
         let stillUsed = record.screenshotFile.map { name in records.contains { $0.screenshotFile == name } } ?? true
         enqueue { [directory] in
-            try? FileManager.default.removeItem(at: Self.fileURL(for: record.id, saved: record.saved, in: directory))
+            try? FileManager.default.removeItem(at: Self.fileURL(for: record.id, folder: record.folder, in: directory))
             if !stillUsed, let name = record.screenshotFile {
                 try? FileManager.default.removeItem(at: directory.appendingPathComponent("images").appendingPathComponent(name))
             }
@@ -128,7 +163,7 @@ final class CompletionLogStore: ObservableObject {
 
     private func persist(_ record: CompletionRecord) {
         enqueue { [directory] in
-            let url = Self.fileURL(for: record.id, saved: record.saved, in: directory)
+            let url = Self.fileURL(for: record.id, folder: record.folder, in: directory)
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Self.encoder.encode(record).write(to: url, options: .atomic)
@@ -146,8 +181,8 @@ final class CompletionLogStore: ObservableObject {
         }
     }
 
-    nonisolated private static func fileURL(for id: String, saved: Bool, in directory: URL) -> URL {
-        directory.appendingPathComponent(saved ? "saved" : "recent").appendingPathComponent("\(id).json")
+    nonisolated private static func fileURL(for id: String, folder: CompletionRecord.Folder, in directory: URL) -> URL {
+        directory.appendingPathComponent(folder.rawValue).appendingPathComponent("\(id).json")
     }
 
     nonisolated private static let encoder: JSONEncoder = {
@@ -157,13 +192,13 @@ final class CompletionLogStore: ObservableObject {
         return encoder
     }()
 
-    /// Startup read of both folders (cold path, before the log is shown or written).
+    /// Startup read of every folder (cold path, before the log is shown or written).
     private static func loadRecords(in directory: URL) -> [CompletionRecord] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let urls = ["recent", "saved"].flatMap { folder in
+        let urls = [CompletionRecord.Folder.recent, .kept, .saved].flatMap { folder in
             (try? FileManager.default.contentsOfDirectory(
-                at: directory.appendingPathComponent(folder), includingPropertiesForKeys: nil
+                at: directory.appendingPathComponent(folder.rawValue), includingPropertiesForKeys: nil
             )) ?? []
         }
         return urls.filter { $0.pathExtension == "json" }

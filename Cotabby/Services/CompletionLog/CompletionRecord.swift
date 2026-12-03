@@ -81,8 +81,18 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     /// Saved records are kept permanently, as a hand-picked evaluation set.
     var saved = false
     var savedAt: Date?
+    /// When the record left the recent window and joined the automatically kept evaluation set;
+    /// nil while it is recent. Only records that know what the user typed next are kept.
+    var keptAt: Date?
     var comment = ""
     var replays: [Replay] = []
+
+    /// The log folder the record lives in; saving takes precedence over being kept.
+    enum Folder: String { case recent, kept, saved }
+
+    var folder: Folder {
+        saved ? .saved : keptAt != nil ? .kept : .recent
+    }
 
     /// Markdown for pasting into a chat with an AI to analyse the completion.
     var markdown: String {
