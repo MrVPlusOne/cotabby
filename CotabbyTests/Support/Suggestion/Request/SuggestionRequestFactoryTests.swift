@@ -305,6 +305,22 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertTrue(result.promptPreview.contains(screen))
     }
 
+    /// Screen text ends with the text nearest the field, so a budget cut drops its far start.
+    func test_buildRequest_screenTextOverTheTokenBudgetKeepsItsEnd() throws {
+        let screen = (0..<400).map { "Line \($0) of the conversation above the field." }.joined(separator: "\n")
+        let result = SuggestionRequestFactory.buildRequest(
+            context: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello"),
+            settings: CotabbyTestFixtures.settingsSnapshot(),
+            configuration: .standard,
+            visualContextSummary: screen
+        )
+
+        let kept = try XCTUnwrap(result.request.visualContextSummary)
+        XCTAssertLessThan(kept.count, screen.count)
+        XCTAssertTrue(kept.hasSuffix("Line 399 of the conversation above the field."))
+        XCTAssertFalse(kept.contains("Line 0 of"))
+    }
+
     func test_buildRequest_usesApplePromptPreviewWhenAppleEngineSelected() {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
 

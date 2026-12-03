@@ -245,15 +245,16 @@ enum SuggestionRequestFactory {
             return nil
         }
 
-        // Screen text reaches the prompt as read; only the budgets below shorten it.
+        // Screen text reaches the prompt as read; only the budgets below shorten it. It is ordered
+        // so the text nearest the field comes last, so cuts drop its far start.
         let limit = VisualContextConfiguration.forEngine(engine).maxSummaryCharacters
-        var summary = String(rawSummary.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
+        var summary = String(rawSummary.trimmingCharacters(in: .whitespacesAndNewlines).suffix(limit))
         // CJK and code can cost far more tokens per character than English. Reserve space for
         // Apple's instructions, caret text and clipboard instead of filling its shared 4K window
         // with screen text alone. Native llama additionally allocates the complete prompt by token.
         if engine != .openAICompatible {
             while TokenCountEstimator.estimate(summary) + summary.unicodeScalars.filter({ !$0.isASCII }).count * 2 > 1200 {
-                summary = String(summary.prefix(summary.count * 9 / 10))
+                summary = String(summary.suffix(summary.count * 9 / 10))
             }
         }
         summary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
