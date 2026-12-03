@@ -44,7 +44,7 @@ enum PhrasePredictionScreenContext {
             excerpt = nil
         }
         // Both conditions use identical field history and surface metadata. Only the visible
-        // OCR excerpt differs; the factory still applies its sanitizer and prompt budgets.
+        // OCR excerpt differs; the factory still applies its prompt budgets.
         let request = SuggestionRequestFactory.buildRequest(
             context: context, settings: settings, configuration: configuration,
             visualContextSummary: excerpt

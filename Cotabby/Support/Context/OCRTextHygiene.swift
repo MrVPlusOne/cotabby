@@ -67,7 +67,7 @@ nonisolated enum OCRTextHygiene {
     ///
     /// A `\u{FFFD}` in OCR output means the recognizer produced a glyph it could not map to a real
     /// character. Such a line is by definition corrupted, and the replacement glyph would otherwise
-    /// survive sanitization as visible noise in the prompt.
+    /// reach the prompt as visible noise.
     static func dropReplacementCharacter(_ lines: [OCRLine]) -> [OCRLine] {
         lines.filter { !$0.text.contains("\u{FFFD}") }
     }
@@ -205,7 +205,9 @@ nonisolated enum OCRTextHygiene {
     /// Both the field text and each OCR line pass through this so that case differences and OCR
     /// spacing artifacts (`Hello   World` vs `hello world`) still match during stripping.
     private static func normalize(_ text: String) -> String {
-        PromptContextSanitizer.collapseInlineWhitespace(in: text.lowercased())
+        text.lowercased()
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Top-level pipeline

@@ -361,8 +361,8 @@ the host's pixels (Screen Recording) and are asynchronous:
 
 Context sources are independently enabled and bounded: recent AX prefix/trailing text, surface
 metadata, user rules/extended context, relevant clipboard content, visual OCR, language, and settings.
-[PromptContextSanitizer.swift](Cotabby/Support/Context/PromptContextSanitizer.swift) sanitizes optional text,
-and prompt renderers apply per-section budgets.
+Screen and clipboard text reach the prompt as read (no characters are replaced, so the model never sees
+text that was not there); prompt renderers apply per-section budgets.
 
 Whether any of that context survives into the completion is measured, not assumed:
 `CotabbyTests/Fixtures/llama-recall-cases.json` hides a fact in each context source (same-field text,
@@ -372,8 +372,8 @@ continuation suite because averaging the two lets fluent prose hide a total fail
 [ClipboardContextProvider.swift](Cotabby/Services/Context/ClipboardContextProvider.swift) reads a
 fresh bounded value at request time rather than recording clipboard history. Relevance and distillation
 policies drop unrelated or excessive content. A copy marked concealed, transient, or auto-generated (the
-nspasteboard.org markers password managers set) is never read, and secret-shaped spans are redacted before
-sanitizing ([ClipboardPrivacyPolicy.swift](Cotabby/Support/Context/ClipboardPrivacyPolicy.swift)).
+nspasteboard.org markers password managers set) is never read, and secret-shaped spans are redacted
+([ClipboardPrivacyPolicy.swift](Cotabby/Support/Context/ClipboardPrivacyPolicy.swift)).
 
 Visual context is one field-scoped session:
 
@@ -384,7 +384,7 @@ VisualContextCoordinator
   -> FocusedFieldScreenRegion (drop the field's own lines; field pixels never miss the OCR cache)
   -> OCRTextHygiene
   -> VisualContextExcerptSelector (local: proximity, deduplication, reading order)
-  -> bounded sanitized excerpt
+  -> bounded excerpt, as read
 ~~~
 
 There is no model summarization step and raw screenshots do not enter prompts. Missing Screen Recording
@@ -592,7 +592,7 @@ policies, prompt utilities, normalization, and layout logic should receive focus
 | Ghost at wrong location | AXTextGeometryResolver, CompletionRenderModePolicy, OverlayController |
 | Suggestion never starts | SuggestionAvailabilityEvaluator, SuggestionCoordinator+Prediction |
 | Old suggestion appears | SuggestionWorkController, focus/content signatures |
-| Wrong prompt or leaked optional context | SuggestionRequestFactory, prompt renderer, sanitizer |
+| Wrong prompt or leaked optional context | SuggestionRequestFactory, prompt renderer |
 | Backend selection or memory issue | SuggestionEngineRouter, AppDelegate, LlamaRuntimeManager |
 | Native decode/cache/shutdown issue | LlamaRuntimeCore, CotabbyInference boundary |
 | Partial/final output mismatch | streaming policy, SuggestionTextNormalizer, seam guards |

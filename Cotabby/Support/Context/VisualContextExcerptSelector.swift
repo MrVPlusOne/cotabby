@@ -28,11 +28,9 @@ nonisolated enum VisualContextExcerptSelector {
                isComposerLine(bounds, focus: focus, composer: composerBounds) {
                 return nil
             }
-            let cleaned = OCRTextHygiene.clean(lines: [line], fieldText: fieldText, maxChars: maxCharacters)
-            // Confidence/line hygiene has already removed corrupt recognition. The legacy
-            // token-level OCR filter drops every number and unrecognized English word, erasing
-            // deadlines, amounts and names. Preserve those facts in the richer local excerpt.
-            let text = PromptContextSanitizer.sanitize(cleaned)
+            // Confidence/line hygiene drops corrupt recognition; the lines it keeps reach the prompt
+            // as read.
+            let text = OCRTextHygiene.clean(lines: [line], fieldText: fieldText, maxChars: maxCharacters)
             guard !text.isEmpty, seen.insert(text.lowercased()).inserted else { return nil }
             let score: Double
             if let bounds = line.boundingBox, let focus = focusBounds {

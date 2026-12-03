@@ -136,4 +136,18 @@ final class ClipboardRelevanceFilterTests: XCTestCase {
             "second content matching prefix"
         )
     }
+
+    /// Lowercased words split on anything that is not a letter or digit, deduplicated and
+    /// length-filtered; the clipboard filter and distiller match on them.
+    func test_significantTokens_splitsLowercasesAndFiltersByLength() {
+        XCTAssertEqual(
+            ClipboardRelevanceFilter.significantTokens(from: "Hello, hello WORLD! swift-ui an"),
+            ["hello", "world", "swift"]
+        )
+        XCTAssertEqual(
+            ClipboardRelevanceFilter.significantTokens(from: "an ox ran far", minimumLength: 2),
+            ["an", "ox", "ran", "far"]
+        )
+        XCTAssertEqual(ClipboardRelevanceFilter.significantTokens(from: "--- ,,,"), [])
+    }
 }

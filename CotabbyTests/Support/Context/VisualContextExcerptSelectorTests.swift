@@ -62,7 +62,7 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         )
     }
 
-    /// Duplicates are detected case-insensitively after sanitization; the earliest copy is kept.
+    /// Duplicates are detected case-insensitively; the earliest copy is kept.
     func test_dedupesCaseInsensitivelyKeepingEarliest() {
         let lines = ["Hello There friend", "hello there friend", "Other line here"]
             .map { OCRTextHygiene.OCRLine(text: $0, confidence: 1) }
@@ -72,12 +72,11 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         )
     }
 
-    /// Prompt-shaped symbols are replaced by spaces and collapsed; prose punctuation and digits survive.
-    func test_sanitizesPunctuationButKeepsNumbers() {
-        XCTAssertEqual(
-            select([.init(text: "Invoice #42: $450!", confidence: 1)], budget: 4000),
-            "Invoice 42: 450!"
-        )
+    /// A kept line reaches the prompt exactly as OCR read it: no character is replaced, so the
+    /// model is not shown text that was never on screen.
+    func test_keptLinesAreTheTextAsRead() {
+        let text = "Invoice #42: $450! Run `make test` -- see <docs>/setup."
+        XCTAssertEqual(select([.init(text: text, confidence: 1)], budget: 4000), text)
     }
 
     func test_nonPositiveBudgetReturnsEmpty() {

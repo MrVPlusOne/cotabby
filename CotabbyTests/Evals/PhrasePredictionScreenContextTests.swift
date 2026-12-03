@@ -33,8 +33,8 @@ final class PhrasePredictionScreenContextTests: XCTestCase {
         let scenario = scene("Messages\nMorgan: The inspection is Tuesday at 14:30 in room B12.\n\u{FFFD}\u{FFFD}\u{FFFD}\n--- :: --- ::")
         let built = request(checkpoint, scenario, .screen)
         let excerpt = try XCTUnwrap(built.visualContextSummary)
-        // The production sanitizer keeps prose punctuation and drops separators and symbol noise;
-        // the day, time and room identifier survive as written.
+        // Screen text reaches the prompt as read; OCR hygiene drops the garbled line and the line of
+        // symbols alone, so the day, time and room identifier survive as written.
         XCTAssertTrue(excerpt.contains("Tuesday at 14:30"), excerpt)
         XCTAssertTrue(excerpt.contains("B12"))
         XCTAssertFalse(excerpt.contains("Please confirm"))

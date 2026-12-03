@@ -71,7 +71,7 @@ Cotabby/
 │   └── Visual/                       capture, OCR, and visual-context sessions
 ├── Support/
 │   ├── Accessibility/                pure AX and secure-surface policies
-│   ├── Context/                      sanitization, relevance, and OCR hygiene
+│   ├── Context/                      clipboard relevance and privacy, OCR hygiene
 │   ├── Emoji/
 │   │   ├── Catalog/                  searchable catalog and synonyms
 │   │   ├── Interaction/              query, trigger, picker, and variant rules

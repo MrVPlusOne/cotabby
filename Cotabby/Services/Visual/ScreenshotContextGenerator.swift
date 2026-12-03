@@ -112,13 +112,13 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
                 throw Self.noVisibleTextError
             }
 
-            let normalizedTitle = normalizeRecognizedText(windowTitle, configuration: configuration)
-            guard hasMeaningfulSignal(normalizedTitle, configuration: configuration)
-            else {
+            let finalTitleContext = String(
+                windowTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(configuration.maxSummaryCharacters)
+            )
+            guard hasMeaningfulSignal(finalTitleContext, configuration: configuration) else {
                 throw Self.noVisibleTextError
             }
 
-            let finalTitleContext = boundedSummaryText(normalizedTitle, configuration: configuration)
             CotabbyLogger.app.debug("Visual context ready source=window_title chars=\(finalTitleContext.count)")
             return VisualContextExcerpt(text: finalTitleContext)
         } catch is CancellationError {
@@ -200,10 +200,11 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
     /// first, by position: its text is already the caret prefix, and the screenshot usually shows a
     /// keystroke or two more than the snapshot it is compared with, so the text-based echo strip
     /// misses exactly the line being typed (in a long document the region is only the caret's line,
-    /// see `FocusedFieldScreenRegion`). Then OCR corruption and lines echoing the field are dropped,
-    /// the text nearest the field is kept within the budget, and the result is sanitized. No model
-    /// summarization: a base model conditions fine on cleaned raw context. Pure, so stored captures
-    /// can be replayed through it (`ScreenTextReplayTests`).
+    /// see `FocusedFieldScreenRegion`). Then garbled lines and lines echoing the field are dropped
+    /// and the text nearest the field is kept within the budget. The lines that remain reach the
+    /// prompt as OCR read them: no characters are replaced. No model summarization: a base model
+    /// conditions fine on raw context. Pure, so stored captures can be replayed through it
+    /// (`ScreenTextReplayTests`).
     nonisolated static func screenText(
         lines allLines: [OCRTextHygiene.OCRLine],
         fieldText: String,
@@ -212,19 +213,16 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
     ) -> String {
         let fieldRegion = geometry.fieldBounds.flatMap(FocusedFieldScreenRegion.init(bounds:))
         let lines = fieldRegion?.excluding(allLines) ?? allLines
-        let normalizedText: String
-        if configuration.capturesEntireWindow {
-            let selected = VisualContextExcerptSelector.select(
-                lines: lines, fieldText: fieldText, focusBounds: geometry.focusBounds,
-                composerBounds: geometry.composerBounds, maxCharacters: configuration.maxSummaryCharacters
-            )
-            normalizedText = PromptContextSanitizer.sanitize(selected, maxCharacters: configuration.maxRecognizedCharacters)
-        } else {
+        guard configuration.capturesEntireWindow else {
+            // The narrow capture reads top down; its budget keeps the start.
             let cleaned = OCRTextHygiene.clean(lines: lines, fieldText: fieldText, maxChars: configuration.maxRecognizedCharacters)
-            normalizedText = PromptContextSanitizer.sanitizeOCR(cleaned, maxCharacters: configuration.maxRecognizedCharacters)
+            return String(cleaned.prefix(configuration.maxSummaryCharacters)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        // The final prompt budget, separate from the OCR cleanup bound.
-        return PromptContextSanitizer.sanitize(normalizedText, maxCharacters: configuration.maxSummaryCharacters)
+        // Already within the budget, nearest the field last.
+        return VisualContextExcerptSelector.select(
+            lines: lines, fieldText: fieldText, focusBounds: geometry.focusBounds,
+            composerBounds: geometry.composerBounds, maxCharacters: configuration.maxSummaryCharacters
+        )
     }
 
     // MARK: - Extraction cache
@@ -315,26 +313,6 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         } catch {
             throw ScreenshotContextGenerationError.failed(error.localizedDescription)
         }
-    }
-
-    /// OCR is noisy by nature. We normalize line whitespace, strip short-token noise from UI
-    /// chrome, and keep only a bounded excerpt so the prompt receives meaningful text.
-    private func normalizeRecognizedText(_ rawText: String, configuration: VisualContextConfiguration) -> String {
-        PromptContextSanitizer.sanitizeOCR(
-            rawText,
-            maxCharacters: configuration.maxRecognizedCharacters
-        )
-    }
-
-    /// Applies the final prompt-injection budget after OCR cleanup.
-    ///
-    /// `maxRecognizedCharacters` bounds OCR cleanup input. This separate cap protects the
-    /// autocomplete prompt from a verbose recognized-text result.
-    private func boundedSummaryText(_ text: String, configuration: VisualContextConfiguration) -> String {
-        PromptContextSanitizer.sanitize(
-            text,
-            maxCharacters: configuration.maxSummaryCharacters
-        )
     }
 
     /// We reject OCR text that is mostly punctuation or numeric noise because that would hurt

@@ -33,22 +33,13 @@ final class ScreenshotContextGeneratorTests: XCTestCase {
         XCTAssertLessThanOrEqual(local.text.count, 4000)
     }
 
-    func test_generateContext_ocrTextIsCappedAndSanitized() async throws {
+    func test_generateContext_ocrTextIsCappedAndKeptAsRead() async throws {
         let configuration = makeConfiguration(maxSummaryCharacters: 60)
-        let generator = makeGenerator(extracted: extracted(text: "gLVWrt bDokE 54tbdbDX\n\(Self.meaningfulLine)"))
+        let generator = makeGenerator(extracted: extracted(text: Self.meaningfulLine))
 
         let excerpt = try await generator.generateContext(for: makeSnapshot(), configuration: configuration)
 
-        XCTAssertLessThanOrEqual(excerpt.text.count, configuration.maxSummaryCharacters)
-        XCTAssertFalse(excerpt.text.contains("gLVWrt"))
-        XCTAssertFalse(excerpt.text.contains("54tbdbDX"))
-        XCTAssertTrue(excerpt.text.contains("GeneralPaneView.swift"))
-    }
-
-    func test_generateContext_allNoiseOCRReturnsUnavailable() async {
-        let generator = makeGenerator(extracted: extracted(text: "gLVWrt bDokE 54tbdbDX\n50 424 102 99"))
-
-        await assertUnavailable(generator, containing: "not contain enough visible text")
+        XCTAssertEqual(excerpt.text, String(Self.meaningfulLine.prefix(configuration.maxSummaryCharacters)))
     }
 
     func test_generateContext_dropsLowConfidenceOCRLines() async throws {

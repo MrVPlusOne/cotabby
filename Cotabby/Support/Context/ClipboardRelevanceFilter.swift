@@ -75,6 +75,13 @@ final class ClipboardRelevanceFilter: ClipboardRelevanceFiltering {
     }
 
     private static func tokens(from text: String) -> Set<String> {
-        PromptContextSanitizer.significantTokens(from: text, minimumLength: minimumTokenLength)
+        significantTokens(from: text, minimumLength: minimumTokenLength)
+    }
+
+    /// Lowercased words of at least `minimumLength` characters, split on anything that is not a
+    /// letter or digit. Shared with `ClipboardContentDistiller`.
+    static func significantTokens(from text: String, minimumLength: Int = 3) -> Set<String> {
+        let words = text.lowercased().components(separatedBy: .alphanumerics.inverted)
+        return Set(words.filter { $0.count >= minimumLength })
     }
 }

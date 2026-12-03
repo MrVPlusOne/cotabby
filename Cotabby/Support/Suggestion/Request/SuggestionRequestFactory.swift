@@ -222,24 +222,19 @@ enum SuggestionRequestFactory {
         settings: SuggestionSettingsSnapshot,
         prefixText: String
     ) -> String? {
-        // Secrets are redacted on the raw text, before sanitizing splits them on `_` and `/`.
-        // Every engine's clipboard section comes from here, so this is the one place to do it.
+        // Secrets are redacted here; every engine's clipboard section comes from here, so this is
+        // the one place to do it. Otherwise the clipboard reaches the prompt as copied.
         guard settings.isClipboardContextEnabled,
               let rawContext,
-              let scrubbedContext = ClipboardPrivacyPolicy.promptSafeText(rawContext)
-        else {
-            return nil
-        }
-
-        let sanitizedContext = PromptContextSanitizer.sanitize(scrubbedContext)
-        guard !sanitizedContext.isEmpty,
-              PromptContextSanitizer.containsAlphanumericSignal(sanitizedContext)
+              let scrubbedContext = ClipboardPrivacyPolicy.promptSafeText(rawContext)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              hasLetterOrDigit(scrubbedContext)
         else {
             return nil
         }
 
         let distilled = ClipboardContentDistiller.distill(
-            clipboard: sanitizedContext,
+            clipboard: scrubbedContext,
             prefixText: prefixText
         )
         return clippedText(distilled, maxCharacters: maxClipboardContextCharacters)
@@ -250,24 +245,27 @@ enum SuggestionRequestFactory {
             return nil
         }
 
+        // Screen text reaches the prompt as read; only the budgets below shorten it.
         let limit = VisualContextConfiguration.forEngine(engine).maxSummaryCharacters
-        var sanitizedSummary = PromptContextSanitizer.sanitize(rawSummary, maxCharacters: limit)
+        var summary = String(rawSummary.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
         // CJK and code can cost far more tokens per character than English. Reserve space for
         // Apple's instructions, caret text and clipboard instead of filling its shared 4K window
         // with screen text alone. Native llama additionally allocates the complete prompt by token.
         if engine != .openAICompatible {
-            while TokenCountEstimator.estimate(sanitizedSummary)
-                + sanitizedSummary.unicodeScalars.filter({ !$0.isASCII }).count * 2 > 1200 {
-                sanitizedSummary = String(sanitizedSummary.prefix(sanitizedSummary.count * 9 / 10))
+            while TokenCountEstimator.estimate(summary) + summary.unicodeScalars.filter({ !$0.isASCII }).count * 2 > 1200 {
+                summary = String(summary.prefix(summary.count * 9 / 10))
             }
         }
-        guard !sanitizedSummary.isEmpty,
-              PromptContextSanitizer.containsAlphanumericSignal(sanitizedSummary)
-        else {
+        summary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hasLetterOrDigit(summary) else {
             return nil
         }
+        return summary
+    }
 
-        return sanitizedSummary
+    /// Whether `text` holds anything to read; whitespace or symbols alone are not worth a section.
+    private static func hasLetterOrDigit(_ text: String) -> Bool {
+        text.contains { $0.isLetter || $0.isNumber }
     }
 
     private static func clippedText(_ text: String, maxCharacters: Int) -> String {

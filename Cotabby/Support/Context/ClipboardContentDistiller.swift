@@ -16,11 +16,11 @@ enum ClipboardContentDistiller {
         let lines = clipboard.components(separatedBy: "\n")
         guard lines.count > compactLineThreshold else { return clipboard }
 
-        let prefixTokens = PromptContextSanitizer.significantTokens(from: prefixText)
+        let prefixTokens = ClipboardRelevanceFilter.significantTokens(from: prefixText)
         guard !prefixTokens.isEmpty else { return clipboard }
 
         let relevantLines = lines.filter { line in
-            let lineTokens = PromptContextSanitizer.significantTokens(from: line)
+            let lineTokens = ClipboardRelevanceFilter.significantTokens(from: line)
             return !lineTokens.isDisjoint(with: prefixTokens)
         }
 
