@@ -35,6 +35,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     /// (0 after a fresh build). Integration tests read it to prove reuse actually happened;
     /// equal outputs alone cannot distinguish a reused cache from a silent rebuild.
     private(set) var lastReusedPromptTokens = 0
+    /// Why the last request read its whole prompt instead of reusing the cache (completion log).
+    private(set) var lastRebuildReason: String?
+    /// Why the cached prompt was dropped, for the next request's rebuild reason.
+    private var droppedCacheReason: String?
 
     /// The sequence the in-flight autocomplete operation is decoding into, published for
     /// `abortInFlightGeneration` to target from the canceller's thread. Guarded by its own lock
@@ -161,6 +165,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             )
             output.trace?.promptTokens = preparation.promptTokens.count
             output.trace?.reusedPromptTokens = lastReusedPromptTokens
+            output.trace?.rebuildReason = lastRebuildReason
             return output
         }
     }
@@ -198,6 +203,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             clearAbortTarget()
             if !engine.trimKV(sequenceID, Int32(preparation.promptTokens.count)) {
                 discardAutocompleteSequence()
+                droppedCacheReason = "a background read-in could not keep its prompt"
                 logTrimRejectionIfNeeded(reusableTokenCount: preparation.promptTokens.count)
             }
         }
@@ -516,6 +522,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         defer { autocompleteLock.unlock() }
 
         discardAutocompleteSequence()
+        droppedCacheReason = "cache reset (another field, a setting or the model changed)"
     }
 
     /// Called with autocompleteLock held. The logged form of `destroyCachedSequence`, for the
@@ -597,6 +604,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         operationID: UUID
     ) throws -> Int32 {
         let promptTokens = preparation.promptTokens
+        lastRebuildReason = rebuildReason(for: preparation)
         if adoptSamplingIfNeeded(preparation.fingerprint, options: options),
            let cached = cachedSequence,
            Self.commonPrefixCount(cached.promptBytes, preparation.promptBytes) > 0 {
@@ -621,11 +629,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                         // its cancellation. A partially decoded new prompt has no matching
                         // description, so discard it and surface cancellation.
                         destroyCachedSequence()
+                        droppedCacheReason = "the previous request was cancelled while reading its prompt"
                         throw CancellationError()
                     }
                     if status != .ok {
                         // Reuse failed mid-decode; fall back to a fresh build.
                         destroyCachedSequence()
+                        lastRebuildReason = "reading the reused prompt failed"
                         return try buildFreshSequence(preparation: preparation, options: options, operationID: operationID)
                     }
                     // Recorded only now that the entire prompt decoded successfully.
@@ -636,6 +646,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                         fingerprint: preparation.fingerprint
                     )
                     lastReusedPromptTokens = reusableTokenCount
+                    lastRebuildReason = nil
                     CotabbyLogger.runtime.debug(
                         "KV prefix reused",
                         metadata: [
@@ -646,12 +657,28 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                     return cached.id
                 }
 
+                let checkpoint = engine.getCacheDiagnostics(cached.id).checkpoint_position
+                lastRebuildReason = "checkpoint missed: the prompt changed at token \(reusableTokenCount), "
+                    + "before the saved point at token \(checkpoint)"
                 logTrimRejectionIfNeeded(reusableTokenCount: reusableTokenCount)
             }
         }
 
         destroyCachedSequence()
         return try buildFreshSequence(preparation: preparation, options: options, operationID: operationID)
+    }
+
+    /// Why `preparation` cannot reuse the cache, before trying (a checkpoint miss is found later).
+    private func rebuildReason(for preparation: PreparedPrompt) -> String {
+        defer { droppedCacheReason = nil }
+        guard let cached = cachedSequence else {
+            return droppedCacheReason ?? "nothing cached yet"
+        }
+        if cached.fingerprint != preparation.fingerprint {
+            return "sampling settings changed"
+        }
+        let common = Self.commonPrefixCount(cached.promptTokens, preparation.promptTokens)
+        return common == 0 ? "the prompt changed at its start" : "the prompt changed at token \(common)"
     }
 
     /// Decodes the part of the new prompt that follows the restored prefix into the reused

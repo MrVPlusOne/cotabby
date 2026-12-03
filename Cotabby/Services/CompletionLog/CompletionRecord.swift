@@ -94,7 +94,8 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
                 + "first word kept: \(output.trace?.keepsFirstWord == true ? "yes" : "no"), max tokens \(settings.maxTokens)",
             "- Shown: \(output.shown.map { "`\($0)`" } ?? "nothing") \(output.hiddenReason.map { "(\($0))" } ?? "")",
             "- Stop reason: \(output.trace?.stopReason ?? "n/a"); prompt \(output.trace?.promptTokens ?? 0) tokens, "
-                + "\(output.trace?.reusedPromptTokens ?? 0) reused; \(output.latencyMilliseconds) ms",
+                + "\(output.trace?.reusedPromptTokens ?? 0) reused\(output.trace?.rebuildReason.map { " (reread: \($0))" } ?? ""); "
+                + "\(output.latencyMilliseconds) ms",
             "- Accepted: `\(outcome.acceptedText)`; typed next: \(outcome.typedNext.map { "`\($0)`" } ?? "unknown")"
         ]
         if let hiddenBy = outcome.hiddenBy {

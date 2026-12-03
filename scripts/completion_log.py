@@ -65,7 +65,8 @@ def markdown(record):
         f"## Completion {record['id'][:8]}: {record['applicationName']}" + (f" · {record['windowTitle']}" if record.get("windowTitle") else ""),
         "",
         f"- Time: {record['createdAt']} (seen {record['seenCount']}x); model {record['settings'].get('model')}; "
-        f"{record['output']['latencyMilliseconds']} ms; prompt {trace.get('promptTokens', 0)} tokens, {trace.get('reusedPromptTokens', 0)} reused",
+        f"{record['output']['latencyMilliseconds']} ms; prompt {trace.get('promptTokens', 0)} tokens, {trace.get('reusedPromptTokens', 0)} reused"
+        + (f" (reread: {trace['rebuildReason']})" if trace.get("rebuildReason") else ""),
         f"- Shown: {json.dumps(record['output'].get('shown'), ensure_ascii=False)}"
         + (f" (hidden: {record['output'].get('hiddenReason')})" if record["output"].get("shown") is None else ""),
         f"- Stop: {trace.get('stopReason', 'n/a')}, certainty floor {trace.get('certaintyFloor', 0):.0%}, "
@@ -98,7 +99,9 @@ def stats(records):
         key = (record["applicationName"], record.get("windowTitle"))
         if trace.get("reusedPromptTokens", 0) < 0.5 * max(1, trace.get("promptTokens", 1)):
             before = previous.get(key)
-            if before is None:
+            if trace.get("rebuildReason"):
+                cause = re.sub(r"\d+", "N", trace["rebuildReason"])
+            elif before is None:
                 cause = "first request in this window"
             elif (before["inputs"].get("screenText") or "") != (record["inputs"].get("screenText") or ""):
                 cause = "screen text changed" if record["inputs"].get("screenText") and before["inputs"].get("screenText") else "screen text appeared or dropped out"

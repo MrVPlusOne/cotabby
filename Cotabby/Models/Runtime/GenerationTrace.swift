@@ -17,6 +17,8 @@ nonisolated struct GenerationTrace: Codable, Equatable, Sendable {
     var stopReason = ""
     var promptTokens = 0
     var reusedPromptTokens = 0
+    /// Why the prompt was read in full instead of reused from the cache, when it was.
+    var rebuildReason: String?
     var certaintyFloor = 0.0
     var keepsFirstWord = false
 }

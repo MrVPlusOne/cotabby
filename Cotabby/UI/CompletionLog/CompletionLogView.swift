@@ -136,16 +136,21 @@ private struct CompletionDetailView: View {
             Text(record.createdAt.formatted(date: .abbreviated, time: .standard)
                 + (record.seenCount > 1 ? " · seen \(record.seenCount)×" : ""))
                 .font(.caption).foregroundStyle(.secondary)
-            let trace = record.output.trace
-            Text([
-                record.settings.model ?? "model unknown",
-                "\(record.output.latencyMilliseconds) ms",
-                trace.map { "prompt \($0.promptTokens) tokens, \($0.reusedPromptTokens) from cache" } ?? "",
-                trace.map { "stopped: \($0.stopReason)" } ?? "",
-                trace.map { "sure ≥ \(Int($0.certaintyFloor * 100))%" } ?? ""
-            ].filter { !$0.isEmpty }.joined(separator: " · "))
-            .font(.caption).foregroundStyle(.secondary)
+            Text(runSummary).font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private var runSummary: String {
+        var parts = [record.settings.model ?? "model unknown", "\(record.output.latencyMilliseconds) ms"]
+        if let trace = record.output.trace {
+            parts.append("prompt \(trace.promptTokens) tokens, \(trace.reusedPromptTokens) from cache")
+            if let reason = trace.rebuildReason {
+                parts.append("reread: \(reason)")
+            }
+            parts.append("stopped: \(trace.stopReason)")
+            parts.append("sure ≥ \(Int(trace.certaintyFloor * 100))%")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var saveControls: some View {
