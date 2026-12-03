@@ -14,11 +14,14 @@ nonisolated enum PromptContextSanitizer {
         .union(CharacterSet(charactersIn: "@."))
     private static let replacementScalar = UnicodeScalar(" ")
 
-    /// Returns prompt-safe context containing only letters, numbers, whitespace, `@`, and `.`.
+    /// Returns prompt-safe context containing only letters, numbers, whitespace, `@`, `.`, and
+    /// apostrophes inside a word.
     ///
     /// Disallowed scalars become spaces instead of being deleted. That preserves word boundaries:
     /// `raw-output` becomes `raw output`, not `rawoutput`. The final line pass collapses repeated
     /// whitespace so stripped punctuation cannot still dominate the prompt through spacing noise.
+    /// An apostrophe between two letters stays: as a space, every "let's" and "don't" on screen
+    /// read "let s" and "don t", and the model copied the split into its suggestions.
     static func sanitize(_ rawText: String, maxCharacters: Int? = nil) -> String {
         let withoutANSIEscapes = rawText.replacingOccurrences(
             of: ansiEscapePattern,
@@ -26,8 +29,10 @@ nonisolated enum PromptContextSanitizer {
             options: .regularExpression
         )
 
-        let sanitizedScalars = withoutANSIEscapes.unicodeScalars.map { scalar in
-            allowedCharacters.contains(scalar) ? scalar : replacementScalar
+        let scalars = Array(withoutANSIEscapes.unicodeScalars)
+        let sanitizedScalars = scalars.indices.map { index in
+            allowedCharacters.contains(scalars[index]) || isApostropheInsideWord(scalars, at: index)
+                ? scalars[index] : replacementScalar
         }
 
         let sanitizedText = String(String.UnicodeScalarView(sanitizedScalars))
@@ -42,6 +47,13 @@ nonisolated enum PromptContextSanitizer {
         } ?? normalizedText
 
         return boundedText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isApostropheInsideWord(_ scalars: [UnicodeScalar], at index: Int) -> Bool {
+        guard scalars[index] == "'" || scalars[index] == "\u{2019}", index > 0, index + 1 < scalars.count else {
+            return false
+        }
+        return CharacterSet.letters.contains(scalars[index - 1]) && CharacterSet.letters.contains(scalars[index + 1])
     }
 
     /// Stricter sanitization for OCR text headed to the prompt excerpt.

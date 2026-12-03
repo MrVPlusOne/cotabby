@@ -25,6 +25,13 @@ final class PromptContextSanitizerTests: XCTestCase {
 
     // MARK: - sanitize
 
+    /// Apostrophes inside a word survive, straight or curly: replaced by spaces they turned every
+    /// "let's" on screen into "let s", and the model suggested "Let s". Quotes around words go.
+    func test_sanitize_keepsApostrophesInsideWords() {
+        XCTAssertEqual(PromptContextSanitizer.sanitize("Let's go, don\u{2019}t wait"), "Let's go don\u{2019}t wait")
+        XCTAssertEqual(PromptContextSanitizer.sanitize("'quoted' it's"), "quoted it's")
+    }
+
     /// Disallowed scalars become spaces (preserving word boundaries: `raw-output` -> `raw output`),
     /// ANSI escapes are removed whole, whitespace runs collapse, and blank lines disappear.
     func test_sanitize_normalizesToPromptSafeText() {
