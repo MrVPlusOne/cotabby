@@ -13,25 +13,6 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var clipboardText: String?
         var languageInstruction: String?
         var lengthPreset: String?
-        /// The same screen read through the window's Accessibility text, for comparison with the
-        /// OCR text above. Not used in the prompt.
-        var accessibility: AccessibilityReading?
-    }
-
-    /// Screen text from Accessibility beside the OCR read of the same capture.
-    nonisolated struct AccessibilityReading: Codable, Equatable, Sendable {
-        /// Selected and ordered exactly like the OCR screen text.
-        var text: String
-        /// Whether it found enough text to stand in for OCR (`WindowAccessibilityText.isUsable`).
-        var usable: Bool?
-        var milliseconds: Int
-        /// How long OCR of the same capture took; nil when an earlier OCR of the same pixels was reused.
-        var ocrMilliseconds: Int?
-        var visibleCount: Int?
-        var coveredCount: Int
-        /// Text out of view: off screen, or scrolled out of its pane.
-        var outOfViewCount: Int?
-        var truncated: Bool
     }
 
     nonisolated struct Settings: Codable, Equatable, Sendable {

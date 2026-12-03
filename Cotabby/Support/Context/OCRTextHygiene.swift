@@ -27,14 +27,11 @@ nonisolated enum OCRTextHygiene {
         let confidence: Float
         /// Vision coordinates (unit square, origin at bottom left). Optional for text-only fixtures.
         let boundingBox: CGRect?
-        /// Covered by something in front of it (Accessibility text only; OCR sees just the front).
-        let isBehind: Bool
 
-        init(text: String, confidence: Float, boundingBox: CGRect? = nil, isBehind: Bool = false) {
+        init(text: String, confidence: Float, boundingBox: CGRect? = nil) {
             self.text = text
             self.confidence = confidence
             self.boundingBox = boundingBox
-            self.isBehind = isBehind
         }
     }
 
