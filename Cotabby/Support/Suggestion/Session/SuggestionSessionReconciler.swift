@@ -348,11 +348,13 @@ enum SuggestionSessionReconciler {
                   remainingText[tokenStart].bindsToPrecedingSpacelessWord
                   || remainingText[tokenStart].isCJKOpeningBracket {
             // A token can also begin with CJK punctuation: closers/commas when the previous chunk
-            // ended exactly at the word (a typed-through advance), and opening brackets always,
-            // because an opener belongs to the *next* word so the trailing-binding above never
-            // consumes it. Peel the punctuation run as its own chunk instead of falling through to
-            // the whitespace scan, which would swallow everything up to the next whitespace.
-            index = endOfCJKPunctuationRun(in: remainingText, from: tokenStart, notPast: index, includingOpeners: true)
+            // ended exactly at the word (a typed-through advance) or the model put a comma first,
+            // and opening brackets always, because an opener belongs to the *next* word so the
+            // trailing-binding above never consumes it. Chunk it without falling through to the
+            // whitespace scan, which would swallow everything up to the next whitespace.
+            index = endOfPunctuationLedChunk(
+                in: remainingText, from: tokenStart, notPast: index, bindingWord: autoAcceptTrailingPunctuation
+            )
         }
 
         // With trailing-punctuation auto-accept off, peel any trailing punctuation (including a CJK
@@ -400,6 +402,22 @@ enum SuggestionSessionReconciler {
               !text[wordStart].beginsSpacelessScriptWord
         else { return nil }
         return next
+    }
+
+    /// The end of a chunk that starts with a run of CJK punctuation. Like ", and" in space-delimited
+    /// text, the run binds to the word after it ("，当我"): alone it is not worth a keypress. Without
+    /// `bindingWord` (trailing punctuation accepted separately) the run is its own chunk.
+    private static func endOfPunctuationLedChunk(
+        in text: String,
+        from start: String.Index,
+        notPast limit: String.Index,
+        bindingWord: Bool
+    ) -> String.Index {
+        let punctuationEnd = endOfCJKPunctuationRun(in: text, from: start, notPast: limit, includingOpeners: true)
+        guard bindingWord, punctuationEnd < limit, text[punctuationEnd].beginsSpacelessScriptWord,
+              let wordEnd = firstSegmentedWordEnd(in: text, from: punctuationEnd, notPast: limit)
+        else { return punctuationEnd }
+        return endOfCJKPunctuationRun(in: text, from: wordEnd, notPast: limit)
     }
 
     /// The index just past the first ICU word in `text[from..<limit]`, or nil when segmentation finds

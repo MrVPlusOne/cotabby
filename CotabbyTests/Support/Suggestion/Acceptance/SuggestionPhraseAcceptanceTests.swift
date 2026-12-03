@@ -120,26 +120,25 @@ final class SuggestionPhraseAcceptanceTests: XCTestCase {
         XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "資料、内容"), "資料、")
     }
 
-    /// A punctuation-led tail peels the punctuation run as its own chunk. Before this rule the token
-    /// skipped ICU segmentation (punctuation does not begin a space-less-script word) and the accept
-    /// swallowed everything up to the next whitespace in one chunk.
-    func test_nextAcceptanceChunk_peelsLeadingCJKPunctuationRunInsteadOfSwallowingTheTail() {
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "、理解し、その内容"), "、")
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "。」次の文"), "。」")
+    /// A punctuation-led tail binds the punctuation run to the word after it, as ", and" does in
+    /// English: the model often puts a comma first ("，当我"), and a comma alone is not worth a Tab.
+    /// Before the punctuation rules the token skipped ICU segmentation (punctuation does not begin
+    /// a space-less-script word) and the accept swallowed everything up to the next whitespace.
+    func test_nextAcceptanceChunk_bindsLeadingCJKPunctuationRunToTheNextWord() {
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "、資料、内容"), "、資料、")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "。」資料"), "。」資料")
     }
 
-    /// CJK opening brackets are peeled too: `「` leads the word it quotes, so it neither begins a
-    /// space-less-script word nor binds to the preceding one, and without the peel a quoted run in
-    /// flat text would be swallowed whole (`「分かった」と言った` after `は` in one Tab).
-    func test_nextAcceptanceChunk_peelsLeadingCJKOpeningBracket() {
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "「分かった」と言った"), "「")
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "【内容】次"), "【")
+    /// CJK opening brackets lead the word they quote, so they bind to it the same way; without a
+    /// rule a quoted run in flat text would be swallowed whole (`「資料」と言った` in one Tab).
+    func test_nextAcceptanceChunk_bindsLeadingCJKOpeningBracketToTheQuotedWord() {
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "「資料」と言った"), "「資料」")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "【資料】次"), "【資料】")
     }
 
-    /// A mixed close-then-open run (`。」「`) peels as one punctuation chunk, so back-to-back quotes
-    /// never strand the walker.
-    func test_nextAcceptanceChunk_peelsMixedCloserOpenerRunAsOneChunk() {
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "。」「次の文"), "。」「")
+    /// A mixed close-then-open run (`。」「`) is one punctuation run before the word.
+    func test_nextAcceptanceChunk_bindsMixedCloserOpenerRunAsOneRun() {
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "。」「資料」"), "。」「資料」")
     }
 
     /// The katakana middle dot lives in the kana block, so it enters the ICU branch, but a run of

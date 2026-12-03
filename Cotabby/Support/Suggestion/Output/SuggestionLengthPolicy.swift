@@ -20,8 +20,10 @@ enum SuggestionLengthPolicy {
     /// Returns `text` trimmed to at most `maximum` words (leading whitespace preserved). When at least
     /// `minimum` words fit before a clause boundary that lies inside the window, the text ends there.
     /// With `endsAtPunctuation` ("Next word", including the words decoded ahead) the text ends before
-    /// its first punctuation ("office", not "office."): that punctuation is often wrong, and the user
-    /// would rather type it than accept it. Apostrophes and hyphens inside a word stay.
+    /// the first punctuation after a word ("office", not "office."): that punctuation is often wrong,
+    /// and the user would rather type it than accept it. Punctuation leading the first word stays
+    /// (", and", "，当我"): the model is sure a comma comes next, and cutting it left nothing to show.
+    /// Apostrophes and hyphens inside a word stay.
     static func trimmed(_ text: String, minimum: Int, maximum: Int, endsAtPunctuation: Bool = false) -> String {
         let kept = withinWordWindow(text, minimum: minimum, maximum: maximum)
         guard endsAtPunctuation else { return kept }
@@ -32,7 +34,7 @@ enum SuggestionLengthPolicy {
             let next = kept.index(after: index)
             if character.isLetter || character.isNumber {
                 end = next
-            } else if !character.isWhitespace {
+            } else if !character.isWhitespace, end > kept.startIndex {
                 let insideWord = "'’-".contains(character) && end == index
                     && next < kept.endIndex && (kept[next].isLetter || kept[next].isNumber)
                 guard insideWord else { break }

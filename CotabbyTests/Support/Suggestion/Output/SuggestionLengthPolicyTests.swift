@@ -58,6 +58,9 @@ final class SuggestionLengthPolicyTests: XCTestCase {
         XCTAssertEqual(nextWord(" don't go"), " don't go")
         XCTAssertEqual(nextWord(" well-known."), " well-known")
         XCTAssertEqual(nextWord("."), "")
+        // Punctuation leading the first word stays: the model is sure a comma comes next.
+        XCTAssertEqual(nextWord(", and then."), ", and then")
+        XCTAssertEqual(nextWord("，资料。"), "，资料")
         // Other presets keep their punctuation.
         XCTAssertEqual(SuggestionLengthPolicy.trimmed(" for your help.", minimum: 2, maximum: 4), " for your help.")
     }
@@ -68,6 +71,10 @@ final class SuggestionLengthPolicyTests: XCTestCase {
         XCTAssertTrue(SuggestionWords.hasCompleteFirstWord(" office."))
         XCTAssertTrue(SuggestionWords.hasCompleteFirstWord(" office tom"))
         XCTAssertFalse(SuggestionWords.hasCompleteFirstWord(""))
+        // A leading comma belongs to the first word, so it neither completes nor counts as one.
+        XCTAssertFalse(SuggestionWords.hasCompleteFirstWord(", an"))
+        XCTAssertTrue(SuggestionWords.hasCompleteFirstWord(", and "))
+        XCTAssertEqual(SuggestionWords.ranges(in: ", and then").count, 2)
     }
 
     func testASpaceBetweenChineseCharactersEndsTheSuggestion() {

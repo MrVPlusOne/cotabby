@@ -112,23 +112,6 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.statusIndicator.events.contains(.thinking))
     }
 
-    /// "Next word" leaves punctuation to the user: when the model expects a comma next ("，当我"),
-    /// nothing is shown, but that is not "nothing to suggest", so the mark stays away.
-    func test_statusIndicator_noMarkWhenNextWordExpectsPunctuation() async {
-        let rig = retained(makeCoordinatorRig(
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedWordCountPreset: .nextWord, debounceMilliseconds: 1)
-        ))
-        rig.engine.resultProvider = { request in
-            SuggestionResult(generation: request.generation, rawText: "，当我", text: "", latency: 0.01)
-        }
-
-        rig.coordinator.schedulePrediction()
-        await waitUntil("The result never settled") { rig.coordinator.state == .idle && !rig.engine.requests.isEmpty }
-        try? await Task.sleep(nanoseconds: 50_000_000)
-
-        XCTAssertFalse(rig.statusIndicator.events.contains(.noSuggestion))
-    }
-
     /// The "no suggestion" mark stays until the user acts; any input, Escape and arrows included,
     /// is that act even when the pipeline is already idle.
     func test_statusIndicator_anyInputTakesTheNoSuggestionMarkDown() async {

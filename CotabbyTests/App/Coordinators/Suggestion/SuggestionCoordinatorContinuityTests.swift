@@ -101,6 +101,28 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
+    /// When the model puts a comma first, "Next word" shows it with the word after it (", world"),
+    /// never the comma alone or nothing, and the comma does not count as the first word.
+    func testNextWordShowsALeadingCommaWithTheWordAfterIt() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedWordCountPreset: .nextWord, debounceMilliseconds: 1)
+        ))
+        let gate = ResultGate()
+        defer { gate.resume(text: ", world again"); rig.coordinator.stop() }
+        rig.engine.partialTexts = [",", ", wor", ", world ag"]
+        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == [", world"] }
+
+        gate.resume(text: ", world again")
+        await waitUntil { rig.interactionState.activeSession?.fullText == ", world again" }
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks, [", world"])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
+    }
+
     func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),

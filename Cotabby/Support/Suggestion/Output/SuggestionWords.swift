@@ -12,6 +12,8 @@ import Foundation
 nonisolated enum SuggestionWords {
     /// Word ranges in order. Punctuation between two segmented words belongs to the word before
     /// it, so a clause boundary such as `，` or `。` ends a word just as `,` does in English.
+    /// Punctuation leading the text belongs to the first word (", and" is one word), so a comma
+    /// the model puts first neither counts as a word nor completes one.
     static func ranges(in text: String) -> [Range<String.Index>] {
         var ranges: [Range<String.Index>] = []
         var index = text.startIndex
@@ -30,6 +32,9 @@ nonisolated enum SuggestionWords {
                 ranges.append(index..<end)
             }
             index = end
+        }
+        if ranges.count > 1, !text[ranges[0]].contains(where: { $0.isLetter || $0.isNumber }) {
+            ranges[0...1] = [ranges[0].lowerBound..<ranges[1].upperBound]
         }
         return ranges
     }
