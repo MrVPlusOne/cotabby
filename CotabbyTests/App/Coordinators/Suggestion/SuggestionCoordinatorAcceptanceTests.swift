@@ -331,6 +331,11 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertTrue(rig.inputMonitor.shouldConsumeAcceptKeyProvider(), "A follow-up Tab must still be owned")
     }
 
+    private func visibleText(of state: OverlayState) -> String? {
+        guard case let .visible(text, _, _) = state else { return nil }
+        return text
+    }
+
     // MARK: - Insertion failures
 
     func test_failedInsertionReturnsTheKeyAndTearsTheSessionDown() {
