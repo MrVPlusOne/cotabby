@@ -37,8 +37,7 @@ nonisolated enum VisualContextExcerptSelector {
             let score: Double
             if let bounds = line.boundingBox, let focus = focusBounds {
                 // A neighboring message in the editor's column outranks a equally close sidebar.
-                let sameColumn = bounds.maxX >= focus.minX && bounds.minX <= focus.maxX
-                score = abs(bounds.midY - focus.midY) + (sameColumn ? 0 : 1)
+                score = abs(bounds.midY - focus.midY) + (sharesColumn(bounds, with: focus) ? 0 : 1)
             } else {
                 // OCR arrives in reading order. Without geometry, favor the latest visible lines
                 // rather than spending the entire budget on the top toolbar and oldest messages.
@@ -74,7 +73,8 @@ nonisolated enum VisualContextExcerptSelector {
     private static func promptOrder(_ selected: [Candidate], focus: CGRect?) -> [Candidate] {
         guard let focus else { return selected.sorted { $0.index < $1.index } }
         func group(_ bounds: CGRect) -> Int {
-            bounds.maxX < focus.minX ? 0 : bounds.minX > focus.maxX ? 1 : bounds.midY < focus.midY ? 2 : 3
+            guard sharesColumn(bounds, with: focus) else { return bounds.midX < focus.midX ? 0 : 1 }
+            return bounds.midY < focus.midY ? 2 : 3
         }
         return selected.sorted { lhs, rhs in
             // Lines without a box keep their reading order at the start.
@@ -86,6 +86,16 @@ nonisolated enum VisualContextExcerptSelector {
             if left.midY != right.midY { return left.midY > right.midY }
             return lhs.index < rhs.index
         }
+    }
+
+    /// Whether an OCR line is in the field's column: their horizontal overlap is at least half of
+    /// the narrower of the two. Touching the field's edge is not enough. A popover editor covers
+    /// the text behind it, and OCR reads that text as fragments ending at the popover's edge; with
+    /// any overlap counting, those fragments joined the field's column and ended the prompt,
+    /// mixed line by line into the quoted text the user was replying to.
+    static func sharesColumn(_ bounds: CGRect, with focus: CGRect) -> Bool {
+        let overlap = min(bounds.maxX, focus.maxX) - max(bounds.minX, focus.minX)
+        return overlap >= 0.5 * min(bounds.width, focus.width)
     }
 
     /// Whether an OCR line belongs to the composer: the caret line, the field below it, or the

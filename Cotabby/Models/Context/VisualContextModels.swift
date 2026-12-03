@@ -18,9 +18,13 @@ nonisolated struct VisualContextConfiguration: Equatable, Sendable {
 
     /// Larger context stays on-device. The endpoint profile deliberately retains the shipped
     /// crop and limits; choosing a network backend is not consent to send a wider screenshot.
+    /// The local profile reads the window at full Retina size. Shrinking a 3200-pixel capture to
+    /// 2400 lost 13% of the words Vision read at full size (40 stored captures) and saved no time,
+    /// and small text such as a popover's quote came out garbled ("full-prompt" read as "tull
+    /// prompi").
     static let local = VisualContextConfiguration(
         snapshotDimension: 700,
-        maxImageDimension: 2400,
+        maxImageDimension: 4096,
         minRecognizedCharacterCount: 12,
         maxRecognizedCharacters: 12000,
         maxSummaryCharacters: 4000,

@@ -174,6 +174,24 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         )
     }
 
+    /// Measured on a Takode comment popover: the chat text behind it showed as fragments ending at
+    /// the popover's edge, a hair inside the field's span. They belong to the column on the left,
+    /// not after the quoted text right above the field.
+    func test_fragmentsCutOffAtThePopoverEdgeAreNotTheFieldsColumn() {
+        let lines = [
+            line("Quoted text first line", x: 0.42, y: 0.4),
+            .init(text: "Chat text behind the popov", confidence: 1, boundingBox: CGRect(x: 0.2, y: 0.38, width: 0.21, height: 0.03)),
+            line("Quoted text last line", x: 0.42, y: 0.35)
+        ]
+        XCTAssertEqual(
+            select(lines, budget: 4000),
+            ["Chat text behind the popov", "Quoted text first line", "Quoted text last line"].joined(separator: "\n")
+        )
+        XCTAssertFalse(VisualContextExcerptSelector.sharesColumn(
+            CGRect(x: 0.2, y: 0.38, width: 0.21, height: 0.03), with: CGRect(x: 0.4, y: 0.1, width: 0.4, height: 0.1)
+        ))
+    }
+
     private func line(_ text: String, x: Double, y: Double) -> OCRTextHygiene.OCRLine {
         .init(text: text, confidence: 1, boundingBox: CGRect(x: x, y: y, width: 0.25, height: 0.03))
     }
