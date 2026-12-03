@@ -178,6 +178,31 @@ final class SuggestionCoordinatorPredictionTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.suppressedByReason, ["discardedStaleContext": 1])
     }
 
+    /// Two quick keys: the request was built from the first, and the second reached the field
+    /// while it ran. Nothing else asks again (the key was already handled), so the drop itself must
+    /// request a suggestion for the live text, once.
+    func test_apply_staleResultFromALatePublishAsksAgainForTheLiveText() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Now I'm co")
+        ))
+        var calls = 0
+        rig.engine.resultProvider = { request in
+            calls += 1
+            if calls == 1 {
+                rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Now I'm con"))
+            }
+            return SuggestionResult(generation: request.generation, rawText: "fused", text: "fused", latency: 0.01)
+        }
+
+        rig.coordinator.schedulePrediction()
+
+        await waitUntil("The live text never got its own suggestion") { rig.coordinator.overlayState.isVisible }
+        // The second request is for the live text (a third may prefetch past the shown suggestion).
+        XCTAssertGreaterThanOrEqual(rig.engine.requests.count, 2)
+        XCTAssertTrue(rig.engine.requests[1].prefixText.hasSuffix("Now I'm con"))
+        XCTAssertEqual(rig.coordinator.qualityMetricsStore.counters.suppressedByReason, ["discardedStaleContext": 1])
+    }
+
     func test_apply_resultForARetiredWorkIDTouchesNothing() async {
         let rig = retained(makeCoordinatorRig())
         startVisibleSession(in: rig)

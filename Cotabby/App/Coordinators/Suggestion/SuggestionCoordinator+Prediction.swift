@@ -901,6 +901,17 @@ extension SuggestionCoordinator {
         }
     }
 
+    /// A newer request does not follow a stale drop when the change was a late publish of keys
+    /// already handled: two quick keys, the second reaching the field only after the request was
+    /// built from the first. The dropped work is still current, so nothing newer was scheduled, and
+    /// the field stayed without a suggestion until the next keystroke. Asks again once for the
+    /// live text; once per live generation, so a field whose text changes by itself cannot loop.
+    private func askAgainAfterStaleDrop(of result: SuggestionResult, live: FocusedInputContext) {
+        guard result.generation < live.generation, staleDropRetryGeneration != live.generation else { return }
+        staleDropRetryGeneration = live.generation
+        schedulePrediction()
+    }
+
     /// Promotes a generated result to `ready` only when it is still fresh for the current field.
     /// Every result reaches here, a speculative one parked for the host's publish included, so this
     /// is where the status mark and the completion log learn how the cycle ended.
@@ -982,8 +993,9 @@ extension SuggestionCoordinator {
                 normalizedOutput: result.text
             )
             hideOverlay(reason: "Overlay hidden because a stale result was dropped.")
-            // The text moved on; a newer request (with its own mark) follows the edit.
+            // The text moved on; a newer request (with its own mark) usually follows the edit.
             statusIndicator?.hide()
+            askAgainAfterStaleDrop(of: result, live: liveContext)
             return
         }
 

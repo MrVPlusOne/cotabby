@@ -170,6 +170,9 @@ final class SuggestionCoordinator: ObservableObject {
     var screenContextActedOnIdentity: FocusedInputIdentity?
     /// Screen text kept steady while the user types (see `ScreenTextPin`).
     var screenTextPin = ScreenTextPin()
+    /// The live generation a dropped stale result last asked again for, so a field whose text
+    /// keeps changing on its own cannot loop requests (see `apply`).
+    var staleDropRetryGeneration: UInt64?
     var screenTextPauseTask: Task<Void, Never>?
 
     /// The post-accept hold (`SuggestionAvailabilityEvaluator.postAcceptHoldMilliseconds`). Fixed
