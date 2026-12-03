@@ -221,7 +221,7 @@ final class VisualContextCoordinatorTests: XCTestCase {
         try await waitUntil { coordinator.status == .ready }
         generator.suspendNext = true
         try await waitUntil { generator.pending != nil }
-        uptime += 6
+        uptime += 10
         XCTAssertNil(coordinator.excerpt(for: FocusedInputContext(snapshot: snapshot, generation: 1)))
         XCTAssertNil(coordinator.latestExcerpt)
         // The completed OCR is also old: completion time cannot reset the age of captured pixels.
@@ -231,6 +231,27 @@ final class VisualContextCoordinatorTests: XCTestCase {
             coordinator.status == .unavailable("Screen context expired before recognition completed.")
         }
         XCTAssertNil(coordinator.latestExcerpt)
+    }
+
+    /// Measured on a busy window: each capture took about 1.5 s to read, so the refresh landed
+    /// 1.5 + 3 + 1.5 s after the pixels it replaced were taken. The excerpt must still be usable
+    /// then, or its expiry hides the suggestion on screen just before the new text arrives.
+    func test_excerptOutlivesARefreshCycleWithSlowCaptures() async throws {
+        let generator = StubVisualContextGenerator()
+        var uptime: TimeInterval = 10
+        let coordinator = VisualContextCoordinator(
+            screenshotContextGenerator: generator, screenRecordingPermissionProvider: { true },
+            refreshIntervalNanoseconds: 30_000_000, now: { uptime }
+        )
+        let snapshot = CotabbyTestFixtures.focusedInputSnapshot()
+        coordinator.refreshContextProvider = { snapshot }
+        coordinator.startSessionIfNeeded(for: snapshot, configuration: .local)
+        defer { coordinator.cancel(); generator.pending?.resume(); generator.pending = nil }
+        try await waitUntil { coordinator.status == .ready }
+        generator.suspendNext = true
+        try await waitUntil { generator.pending != nil }
+        uptime += 6.5
+        XCTAssertNotNil(coordinator.excerpt(for: FocusedInputContext(snapshot: snapshot, generation: 1)))
     }
 
     func test_timerExpiresExcerptWithoutAnotherRequest() async throws {

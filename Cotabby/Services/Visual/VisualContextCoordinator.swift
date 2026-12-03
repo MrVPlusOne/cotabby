@@ -49,11 +49,17 @@ final class VisualContextCoordinator {
     private static let permissionMissingReason =
         "Screen Recording permission is required for screenshot-derived prompt context."
 
+    /// An excerpt is aged from the start of its capture, and the next refresh starts an interval
+    /// after that capture finishes, so a refresh lands an interval plus two captures after the
+    /// pixels it replaces were taken. A busy window takes about 1.5 s to read, which put refreshes
+    /// at 6 s, exactly the old lifetime: the excerpt expired moments before its replacement
+    /// arrived, and the expiry hid the suggestion on screen with nothing to replace it. The
+    /// lifetime leaves room for two 3.5 s captures.
     init(
         screenshotContextGenerator: any ScreenshotContextGenerating,
         screenRecordingPermissionProvider: @escaping @MainActor () -> Bool,
         refreshIntervalNanoseconds: UInt64 = 3_000_000_000,
-        excerptLifetimeNanoseconds: UInt64 = 6_000_000_000,
+        excerptLifetimeNanoseconds: UInt64 = 10_000_000_000,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.screenshotContextGenerator = screenshotContextGenerator
