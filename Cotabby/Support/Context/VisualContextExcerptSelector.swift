@@ -67,14 +67,20 @@ nonisolated enum VisualContextExcerptSelector {
     /// The prompt is continued from its end, so the text nearest the field goes last. OCR reads the
     /// window row by row across every column, which put a sidebar's last line after the message
     /// right above the field, and mixed a left sidebar's lines into a right panel's paragraphs.
-    /// Lines left of the field's column come first, then those right of it, then the column's
-    /// lines below the field, then the lines above it, each group from top down, so the excerpt
-    /// ends with the line just above the field. Without geometry the reading order stands.
+    /// Lines outside the field's column are gathered into the columns they sit in, and each column
+    /// reads top down, farthest from the field first; then come the field's column's lines below
+    /// the field, then those above it, so the excerpt ends with the line just above the field. A
+    /// navigation sidebar and the pane beside it used to share one group ("left of the field") and
+    /// alternate line by line, unreadable. Without geometry the reading order stands.
     private static func promptOrder(_ selected: [Candidate], focus: CGRect?) -> [Candidate] {
         guard let focus else { return selected.sorted { $0.index < $1.index } }
+        let columns = otherColumns(selected.compactMap(\.bounds).filter { !sharesColumn($0, with: focus) })
+            .sorted { abs($0.midX - focus.midX) > abs($1.midX - focus.midX) }
         func group(_ bounds: CGRect) -> Int {
-            guard sharesColumn(bounds, with: focus) else { return bounds.midX < focus.midX ? 0 : 1 }
-            return bounds.midY < focus.midY ? 2 : 3
+            guard sharesColumn(bounds, with: focus) else {
+                return columns.firstIndex { sharesColumn(bounds, with: $0) } ?? 0
+            }
+            return columns.count + (bounds.midY < focus.midY ? 0 : 1)
         }
         return selected.sorted { lhs, rhs in
             // Lines without a box keep their reading order at the start.
@@ -86,6 +92,23 @@ nonisolated enum VisualContextExcerptSelector {
             if left.midY != right.midY { return left.midY > right.midY }
             return lhs.index < rhs.index
         }
+    }
+
+    /// The horizontal spans of the columns `boxes` sit in, widest lines first so a column's body
+    /// text defines it and its short lines join it. A line joins the first column it shares by
+    /// `sharesColumn`, which widens to cover it; a line sharing none starts a column.
+    private static func otherColumns(_ boxes: [CGRect]) -> [CGRect] {
+        var columns: [CGRect] = []
+        for box in boxes.sorted(by: { $0.width > $1.width }) {
+            if let index = columns.firstIndex(where: { sharesColumn(box, with: $0) }) {
+                let column = columns[index]
+                columns[index] = CGRect(x: min(column.minX, box.minX), y: 0,
+                                        width: max(column.maxX, box.maxX) - min(column.minX, box.minX), height: 1)
+            } else {
+                columns.append(CGRect(x: box.minX, y: 0, width: box.width, height: 1))
+            }
+        }
+        return columns
     }
 
     /// Whether an OCR line is in the field's column: their horizontal overlap is at least half of

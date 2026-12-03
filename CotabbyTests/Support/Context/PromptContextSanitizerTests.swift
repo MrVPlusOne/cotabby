@@ -25,18 +25,21 @@ final class PromptContextSanitizerTests: XCTestCase {
 
     // MARK: - sanitize
 
-    /// Apostrophes inside a word survive, straight or curly: replaced by spaces they turned every
-    /// "let's" on screen into "let s", and the model suggested "Let s". Quotes around words go.
-    func test_sanitize_keepsApostrophesInsideWords() {
-        XCTAssertEqual(PromptContextSanitizer.sanitize("Let's go, don\u{2019}t wait"), "Let's go don\u{2019}t wait")
-        XCTAssertEqual(PromptContextSanitizer.sanitize("'quoted' it's"), "quoted it's")
+    /// The punctuation of prose survives, so screen text stays readable: stripped, "let's" read
+    /// "let s" (and the model suggested it), and "12:26 PM" read "12 26 PM". Prompt syntax goes.
+    func test_sanitize_keepsProsePunctuation() {
+        XCTAssertEqual(PromptContextSanitizer.sanitize("Let's go, don\u{2019}t wait: it's 12:26 PM!"), "Let's go, don\u{2019}t wait: it's 12:26 PM!")
+        XCTAssertEqual(PromptContextSanitizer.sanitize("\u{4F60}\u{597D}\u{FF0C}\u{300C}\u{4E16}\u{754C}\u{300D}\u{3002}"), "\u{4F60}\u{597D}\u{FF0C}\u{300C}\u{4E16}\u{754C}\u{300D}\u{3002}")
+        XCTAssertEqual(PromptContextSanitizer.sanitize("$ ls | grep `x` <tag> #4"), "ls grep x tag 4")
+        // A hyphen inside a word stays; a run of them is a separator.
+        XCTAssertEqual(PromptContextSanitizer.sanitize("----- two-phase q-3368 -- done ---"), "two-phase q-3368 done")
     }
 
-    /// Disallowed scalars become spaces (preserving word boundaries: `raw-output` -> `raw output`),
+    /// Disallowed scalars become spaces (preserving word boundaries: `raw/output` -> `raw output`),
     /// ANSI escapes are removed whole, whitespace runs collapse, and blank lines disappear.
     func test_sanitize_normalizesToPromptSafeText() {
         let cases: [(input: String, expected: String)] = [
-            ("raw-output", "raw output"),
+            ("raw/output", "raw output"),
             ("hello    world", "hello world"),
             ("a\t\tb", "a b"),
             ("first\n   \n\nsecond", "first\nsecond"),

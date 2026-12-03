@@ -222,7 +222,7 @@ enum SuggestionRequestFactory {
         settings: SuggestionSettingsSnapshot,
         prefixText: String
     ) -> String? {
-        // Secrets are redacted on the raw text, before sanitizing splits them on `-`, `_` and `/`.
+        // Secrets are redacted on the raw text, before sanitizing splits them on `_` and `/`.
         // Every engine's clipboard section comes from here, so this is the one place to do it.
         guard settings.isClipboardContextEnabled,
               let rawContext,

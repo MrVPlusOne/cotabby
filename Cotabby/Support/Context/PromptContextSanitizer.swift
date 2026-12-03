@@ -11,17 +11,25 @@ nonisolated enum PromptContextSanitizer {
     private static let ansiEscapePattern = "\u{001B}\\[[0-?]*[ -/]*[@-~]"
     private static let allowedCharacters = CharacterSet.alphanumerics
         .union(.whitespacesAndNewlines)
-        .union(CharacterSet(charactersIn: "@."))
+        .union(CharacterSet(charactersIn: "@.").union(prosePunctuation))
+    /// Punctuation prose is written with, in English and in Chinese and Japanese. Stripped, screen
+    /// text read as one run-on stream ("12 26 PM", "let s", "the model checker in most usable
+    /// rows") and lost its sentence and clause ends; none of it is prompt syntax. A hyphen stays
+    /// only inside a word ("two-phase", "q-3368"): runs of them are separators ("-----"), and the
+    /// model copied those.
+    private static let prosePunctuation = CharacterSet(
+        charactersIn: ",;:!?'\"()%\u{2018}\u{2019}\u{201C}\u{201D}\u{2013}\u{2014}\u{2026}"
+            + "\u{FF0C}\u{3002}\u{3001}\u{FF1B}\u{FF1A}\u{FF01}\u{FF1F}\u{300C}\u{300D}\u{300E}\u{300F}"
+            + "\u{FF08}\u{FF09}\u{300A}\u{300B}\u{3010}\u{3011}\u{00B7}"
+    )
     private static let replacementScalar = UnicodeScalar(" ")
 
-    /// Returns prompt-safe context containing only letters, numbers, whitespace, `@`, `.`, and
-    /// apostrophes inside a word.
+    /// Returns prompt-safe context containing only letters, numbers, whitespace, `@`, `.`, and the
+    /// punctuation of prose (`prosePunctuation`).
     ///
     /// Disallowed scalars become spaces instead of being deleted. That preserves word boundaries:
-    /// `raw-output` becomes `raw output`, not `rawoutput`. The final line pass collapses repeated
+    /// `raw/output` becomes `raw output`, not `rawoutput`. The final line pass collapses repeated
     /// whitespace so stripped punctuation cannot still dominate the prompt through spacing noise.
-    /// An apostrophe between two letters stays: as a space, every "let's" and "don't" on screen
-    /// read "let s" and "don t", and the model copied the split into its suggestions.
     static func sanitize(_ rawText: String, maxCharacters: Int? = nil) -> String {
         let withoutANSIEscapes = rawText.replacingOccurrences(
             of: ansiEscapePattern,
@@ -31,7 +39,7 @@ nonisolated enum PromptContextSanitizer {
 
         let scalars = Array(withoutANSIEscapes.unicodeScalars)
         let sanitizedScalars = scalars.indices.map { index in
-            allowedCharacters.contains(scalars[index]) || isApostropheInsideWord(scalars, at: index)
+            allowedCharacters.contains(scalars[index]) || isHyphenInsideWord(scalars, at: index)
                 ? scalars[index] : replacementScalar
         }
 
@@ -39,7 +47,8 @@ nonisolated enum PromptContextSanitizer {
         let normalizedLines = sanitizedText
             .components(separatedBy: .newlines)
             .map { collapseInlineWhitespace(in: $0) }
-            .filter { !$0.isEmpty }
+            // A line of punctuation alone (":: ::" left of a separator) is noise.
+            .filter { containsAlphanumericSignal($0) }
 
         let normalizedText = normalizedLines.joined(separator: "\n")
         let boundedText = maxCharacters.map {
@@ -49,11 +58,10 @@ nonisolated enum PromptContextSanitizer {
         return boundedText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func isApostropheInsideWord(_ scalars: [UnicodeScalar], at index: Int) -> Bool {
-        guard scalars[index] == "'" || scalars[index] == "\u{2019}", index > 0, index + 1 < scalars.count else {
-            return false
-        }
-        return CharacterSet.letters.contains(scalars[index - 1]) && CharacterSet.letters.contains(scalars[index + 1])
+    private static func isHyphenInsideWord(_ scalars: [UnicodeScalar], at index: Int) -> Bool {
+        guard scalars[index] == "-", index > 0, index + 1 < scalars.count else { return false }
+        return CharacterSet.alphanumerics.contains(scalars[index - 1])
+            && CharacterSet.alphanumerics.contains(scalars[index + 1])
     }
 
     /// Stricter sanitization for OCR text headed to the prompt excerpt.
@@ -143,7 +151,12 @@ nonisolated enum PromptContextSanitizer {
         return result.isEmpty ? nil : result
     }
 
-    private static func assessOCRToken(_ token: String) -> OCRTokenAssessment {
+    private static func assessOCRToken(_ rawToken: String) -> OCRTokenAssessment {
+        // Prose punctuation around a word ("model," "(see") says nothing about OCR noise.
+        let token = rawToken.trimmingCharacters(in: prosePunctuation.union(CharacterSet(charactersIn: ".-")))
+        guard !token.isEmpty else {
+            return OCRTokenAssessment(shouldKeep: false, isStrongSignal: false)
+        }
         let lowercasedToken = token.lowercased()
 
         if token.allSatisfy(\.isNumber) {

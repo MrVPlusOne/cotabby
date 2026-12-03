@@ -72,11 +72,11 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         )
     }
 
-    /// Prompt-shaped punctuation is replaced by spaces and collapsed, but digits survive.
+    /// Prompt-shaped symbols are replaced by spaces and collapsed; prose punctuation and digits survive.
     func test_sanitizesPunctuationButKeepsNumbers() {
         XCTAssertEqual(
             select([.init(text: "Invoice #42: $450!", confidence: 1)], budget: 4000),
-            "Invoice 42 450"
+            "Invoice 42: 450!"
         )
     }
 
@@ -169,6 +169,31 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
             [
                 "Sidebar first item", "Sidebar second item",
                 "Panel paragraph first line", "Panel paragraph second line", "Panel paragraph third line",
+                "The message right above the field"
+            ].joined(separator: "\n")
+        )
+    }
+
+    /// Measured in Takode with a chat open in a side pane: the navigation sidebar and the main
+    /// pane, both left of the field, were one group and alternated line by line. Each column now
+    /// reads top down on its own, the farthest first, so the pane beside the field comes last.
+    func test_eachColumnBesideTheFieldReadsAsABlock() {
+        func line(_ text: String, x: Double, width: Double, y: Double) -> OCRTextHygiene.OCRLine {
+            .init(text: text, confidence: 1, boundingBox: CGRect(x: x, y: y, width: width, height: 0.02))
+        }
+        let lines = [
+            line("Sidebar item one", x: 0.0, width: 0.08, y: 0.70),
+            line("Main pane paragraph first line", x: 0.12, width: 0.24, y: 0.69),
+            line("Sidebar item two", x: 0.0, width: 0.07, y: 0.66),
+            line("Main pane paragraph second line", x: 0.12, width: 0.25, y: 0.65),
+            line("Main pane heading", x: 0.12, width: 0.06, y: 0.72),
+            line("The message right above the field", x: 0.42, width: 0.3, y: 0.3)
+        ]
+        XCTAssertEqual(
+            select(lines, budget: 4000),
+            [
+                "Sidebar item one", "Sidebar item two",
+                "Main pane heading", "Main pane paragraph first line", "Main pane paragraph second line",
                 "The message right above the field"
             ].joined(separator: "\n")
         )
