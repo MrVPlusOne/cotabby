@@ -37,4 +37,16 @@ final class LlamaSuggestionEnginePrewarmTests: XCTestCase {
     private func makeRequest(prompt: String) -> SuggestionRequest {
         CotabbyTestFixtures.suggestionRequest(prefixText: prompt, prompt: prompt)
     }
+
+    /// A request whose prompt only adds typed characters waits for the prewarm reading that prompt
+    /// in; any other request cancels it.
+    func test_shouldAwaitPrewarm_onlyForTheSamePromptPlusTypedText() {
+        let prewarm = String(repeating: "Screen text and the draft so far. ", count: 10)
+        XCTAssertTrue(LlamaSuggestionEngine.shouldAwaitPrewarm(prewarmPrompt: prewarm, requestPrompt: prewarm + "and"))
+        XCTAssertTrue(LlamaSuggestionEngine.shouldAwaitPrewarm(
+            prewarmPrompt: prewarm, requestPrompt: String(prewarm.dropLast(3)) + "xyz"), "a backspace near the end")
+        XCTAssertFalse(LlamaSuggestionEngine.shouldAwaitPrewarm(
+            prewarmPrompt: prewarm, requestPrompt: "Another field entirely. " + prewarm))
+        XCTAssertFalse(LlamaSuggestionEngine.shouldAwaitPrewarm(prewarmPrompt: "", requestPrompt: "anything"))
+    }
 }

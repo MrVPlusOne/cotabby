@@ -13,6 +13,8 @@ final class LlamaSuggestionEngine {
     /// The focus-time warmup in flight, if any. A real generation cancels it on entry so it never
     /// queues behind a warmup for a prompt the user has already typed past.
     private var inflightPrewarmTask: Task<Void, Never>?
+    /// The prompt the in-flight prewarm is reading in.
+    private var inflightPrewarmPrompt: String?
 
     init(runtimeManager: LlamaRuntimeGenerating) {
         self.runtimeManager = runtimeManager
@@ -108,16 +110,27 @@ final class LlamaSuggestionEngine {
             }
         }
         inflightPrewarmTask = task
+        inflightPrewarmPrompt = request.prompt
         await task.value
         // A newer prewarm may have replaced the handle while this one was suspended.
         if inflightPrewarmTask == task {
             inflightPrewarmTask = nil
+            inflightPrewarmPrompt = nil
         }
     }
 
     private func cancelInflightPrewarm() {
         inflightPrewarmTask?.cancel()
         inflightPrewarmTask = nil
+        inflightPrewarmPrompt = nil
+    }
+
+    /// Lets a request wait for a prewarm that is reading in its own prompt (all but the last few
+    /// typed characters), rather than cancelling it and reading the whole prompt in again. The
+    /// prewarm at a typing pause is usually still running when the user resumes typing.
+    nonisolated static func shouldAwaitPrewarm(prewarmPrompt: String, requestPrompt: String) -> Bool {
+        let shared = prewarmPrompt.dropLast(min(64, prewarmPrompt.count / 4))
+        return !shared.isEmpty && requestPrompt.hasPrefix(shared)
     }
 
     /// Executes one generation request and packages the raw and normalized result for the coordinator.
@@ -138,9 +151,15 @@ final class LlamaSuggestionEngine {
             "engine": .string(SuggestionEngineKind.llamaOpenSource.logLabel)
         ]
         do {
-            // A still-running focus warmup must not make this request wait behind it on the
-            // runtime's autocomplete lock; cancelling it aborts its native decode mid-chunk.
-            cancelInflightPrewarm()
+            // A still-running warmup for another prompt must not make this request wait behind it
+            // on the runtime's autocomplete lock; cancelling it aborts its native decode mid-chunk.
+            // One reading in this request's own prompt is finished instead and then reused.
+            if let task = inflightPrewarmTask, let prompt = inflightPrewarmPrompt,
+               Self.shouldAwaitPrewarm(prewarmPrompt: prompt, requestPrompt: request.prompt) {
+                await task.value
+            } else {
+                cancelInflightPrewarm()
+            }
 
             let startTime = Date()
             CotabbyLogger.suggestion.debug(
