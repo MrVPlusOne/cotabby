@@ -153,6 +153,37 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(store.records.first).saved)
     }
 
+    /// Typing fast records a completion at nearly every keystroke. Each one learns what was typed
+    /// after it, not only the newest: an earlier one used to stay "not yet known" for good.
+    func test_everyRecordWhileTypingLearnsWhatWasTypedAfterIt() throws {
+        let store = CompletionLogStore(directory: directory)
+        let focus = PassthroughSubject<FocusSnapshot, Never>()
+        let recorder = CompletionLogRecorder(
+            store: store, focusPublisher: focus.eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make()
+        )
+        func record(after text: String, suggestion: String) {
+            let request = SuggestionRequestFactory.buildRequest(
+                context: FocusedInputContext(snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text), generation: 1),
+                settings: CotabbyTestFixtures.settingsSnapshot(),
+                configuration: .standard
+            ).request
+            recorder.record(request, result: SuggestionResult(generation: 1, rawText: suggestion, text: suggestion, latency: 0.05),
+                            shownText: suggestion, hiddenReason: nil)
+        }
+        func type(_ text: String) {
+            focus.send(CotabbyTestFixtures.focusSnapshot(for: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text)))
+        }
+
+        record(after: "typing fast in this co", suggestion: "nversation")
+        type("typing fast in this com")
+        record(after: "typing fast in this com", suggestion: "mand")
+        type("typing fast in this composer. I'll")
+
+        let typedNext = Dictionary(uniqueKeysWithValues: store.records.map { ($0.output.shown, $0.outcome.typedNext) })
+        XCTAssertEqual(typedNext["nversation"], "mposer. I'll")
+        XCTAssertEqual(typedNext["mand"], "poser. I'll")
+    }
+
     func test_aShownSuggestionThatGoesAwayRecordsWhyAndHowLong() throws {
         let store = CompletionLogStore(directory: directory)
         var now = Date()

@@ -15,8 +15,12 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     private let defaults: UserDefaults
     private let clock: () -> Date
     private let modelName: () -> String?
-    /// The latest record per field, waiting for the user's next words.
-    private var pending: [String: Pending] = [:]
+    /// Every record per field still waiting for the user's next words. Typing fast records a
+    /// completion at nearly every keystroke, and each one is filled in, not only the newest.
+    private var pending: [String: [Pending]] = [:]
+    /// The field text each field's waiting records were last checked against, so an unchanged
+    /// field costs nothing per focus poll.
+    private var checkedText: [String: String] = [:]
     private var latestID: String?
     /// When the latest record's suggestion appeared, while it is still on screen.
     private var latestShownAt: Date?
@@ -89,7 +93,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         latestShownAt = shownText == nil ? nil : now
         // The full field text, not the prompt's window of it: in a long field the window starts
         // mid-document, and the live text would never start with it.
-        pending[fieldKey] = Pending(recordID: id, precedingText: context.precedingText, createdAt: now)
+        dropExpiredPending(now: now)
+        pending[fieldKey, default: []].append(Pending(recordID: id, precedingText: context.precedingText, createdAt: now))
     }
 
     func noteAccepted(_ text: String) {
@@ -123,23 +128,39 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         NSSound(named: "Tink")?.play()
     }
 
-    /// Fills in what the user typed after a recorded point, or gives up when they edited around it.
+    /// Fills in what the user typed after each recorded point, or gives up on one when they edited
+    /// around it.
     func observe(_ context: FocusedInputSnapshot) {
         let key = Self.fieldKey(context.elementIdentifier, context.focusChangeSequence)
-        guard let waiting = pending[key] else { return }
-        guard clock().timeIntervalSince(waiting.createdAt) < 300 else {
-            pending[key] = nil
-            return
+        guard let waiting = pending[key], checkedText[key] != context.precedingText else { return }
+        checkedText[key] = context.precedingText
+        let now = clock()
+        let stillWaiting = waiting.filter { entry in
+            guard now.timeIntervalSince(entry.createdAt) < Self.pendingLifetime else { return false }
+            switch CompletionContinuation.after(entry.precedingText, in: context.precedingText) {
+            case .waiting:
+                return true
+            case .diverged:
+                return false
+            case let .complete(typed):
+                store.update(entry.recordID) { $0.outcome.typedNext = typed }
+                return false
+            }
         }
-        switch CompletionContinuation.after(waiting.precedingText, in: context.precedingText) {
-        case .waiting:
-            break
-        case .diverged:
-            pending[key] = nil
-        case let .complete(typed):
-            pending[key] = nil
-            store.update(waiting.recordID) { $0.outcome.typedNext = typed }
+        pending[key] = stillWaiting.isEmpty ? nil : stillWaiting
+        if stillWaiting.isEmpty { checkedText[key] = nil }
+    }
+
+    /// How long a record waits for the user's next words.
+    private static let pendingLifetime: TimeInterval = 300
+
+    /// Forgets records that waited too long, including those of fields that are never seen again.
+    private func dropExpiredPending(now: Date) {
+        pending = pending.compactMapValues { entries in
+            let live = entries.filter { now.timeIntervalSince($0.createdAt) < Self.pendingLifetime }
+            return live.isEmpty ? nil : live
         }
+        checkedText = checkedText.filter { pending[$0.key] != nil }
     }
 
     nonisolated static func fieldKey(_ elementIdentifier: String, _ focusChangeSequence: UInt64) -> String {
