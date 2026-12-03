@@ -377,23 +377,29 @@ extension SuggestionCoordinator {
             return
         }
 
-        let isRTL = TextDirectionDetector.isRightToLeft(liveContext.precedingText)
+        presentOverlay(text: remainingText, after: insertionChunk, context: liveContext)
+    }
+
+    /// Presents `text` where the caret will be once `insertedText`, which the host has not
+    /// published yet, follows `context`'s caret.
+    private func presentOverlay(text: String, after insertedText: String, context: FocusedInputContext) {
+        let isRTL = TextDirectionDetector.isRightToLeft(context.precedingText)
         let predictedCaret = PredictedCaretAdvance.caretRect(
-            after: insertionChunk,
-            oldCaretRect: liveContext.caretRect,
-            caretQuality: liveContext.caretQuality,
-            observedCharWidth: liveContext.observedCharWidth,
-            fieldStyle: liveContext.resolvedFieldStyle,
+            after: insertedText,
+            oldCaretRect: context.caretRect,
+            caretQuality: context.caretQuality,
+            observedCharWidth: context.observedCharWidth,
+            fieldStyle: context.resolvedFieldStyle,
             isRightToLeft: isRTL
         )
         presentOverlay(
-            text: remainingText,
+            text: text,
             at: predictedCaret,
-            context: liveContext,
+            context: context,
             isRightToLeft: isRTL,
-            // The host has not published the synthetic insert yet, so the live prefix is
-            // pre-insertion; the layout repair needs the chunk to anchor after the inserted text.
-            pendingInsertion: insertionChunk
+            // The context's prefix does not hold the inserted text yet; the layout repair needs it
+            // to anchor after that text.
+            pendingInsertion: insertedText
         )
     }
 
@@ -677,11 +683,11 @@ extension SuggestionCoordinator {
             }
         } else if !overlayController.advanceInline(to: advancedSession.remainingText, insertedText: typedCharacters) {
             // Same slide as Tab acceptance; the user typed the next characters, so the caret
-            // traveled by exactly them. Fall back to the (session-start) caret anchor only if the
-            // slide can't apply.
+            // traveled by exactly them. Without a slide, place the tail after everything typed
+            // since the session began, not at its first caret, which would draw it over that text.
             presentOverlay(
                 text: advancedSession.remainingText,
-                at: session.baseContext.caretRect,
+                after: String(advancedSession.fullText.prefix(advancedSession.consumedCharacterCount)),
                 context: session.baseContext
             )
         } else {

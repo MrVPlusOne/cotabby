@@ -134,6 +134,29 @@ final class OverlayControllerLifecycleTests: XCTestCase {
         assertInline("world")
     }
 
+    /// "Next word" draws one word and keeps the words decoded ahead. Typing or accepting the rest
+    /// of the drawn word slides on into the next one: it starts exactly where the drawn word ends,
+    /// as it would inside one drawn text, never back at the first caret over the text just typed.
+    func test_advancingPastTheDrawnTextLaysOutTheNextWordWhereItEnds() throws {
+        let geometry = nativeGeometry()
+        overlay.showSuggestion("hello world", geometry: geometry)
+        XCTAssertTrue(overlay.advanceInline(to: " world", insertedText: "hello"))
+        guard case .visible(_, let withinText, _) = overlay.state else {
+            return XCTFail("expected a visible overlay, got \(overlay.state)")
+        }
+        overlay.hide(reason: "next case")
+
+        overlay.showSuggestion("hello", geometry: geometry)
+        XCTAssertTrue(overlay.advanceInline(to: "lo", insertedText: "hel"), "inside the drawn word nothing changes")
+        XCTAssertTrue(overlay.advanceInline(to: " world", insertedText: "lo"))
+
+        assertInline(" world")
+        guard case .visible(_, let pastText, _) = overlay.state else {
+            return XCTFail("expected a visible overlay, got \(overlay.state)")
+        }
+        XCTAssertEqual(pastText.caretRect.minX, withinText.caretRect.minX, accuracy: 0.01)
+    }
+
     func test_anAdvanceTheSessionCannotAccountForIsRefused() {
         overlay.showSuggestion("hello world", geometry: nativeGeometry())
         let shown = overlay.state

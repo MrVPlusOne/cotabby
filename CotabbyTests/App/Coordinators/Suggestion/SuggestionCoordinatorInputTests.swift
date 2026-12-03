@@ -513,6 +513,25 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.overlayController.shownTexts.last, " world")
     }
 
+    /// Typing through a suggestion the ghost cannot slide along re-places the tail after everything
+    /// typed since the session began. It used to be drawn at the session's first caret, over the
+    /// text just typed; with "Next word" decoding ahead, every word typed to its end went this way.
+    func test_typedMatch_withoutASlidePlacesTheTailAfterTheTypedText() {
+        let rig = retained(makeCoordinatorRig())
+        let session = startVisibleSession(in: rig, fullText: " world again")
+        var caretX = session.baseContext.caretRect.minX
+
+        for typed in [" ", "w", "o"] {
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: typed))
+            guard case let .visible(_, geometry, _) = rig.overlayController.state else {
+                return XCTFail("expected the tail on screen after typing \(typed.debugDescription)")
+            }
+            XCTAssertGreaterThan(geometry.caretRect.minX, caretX, "the tail must start after \(typed.debugDescription)")
+            caretX = geometry.caretRect.minX
+        }
+        XCTAssertEqual(rig.overlayController.advanceInlineCalls.count, 3, "each keystroke tried the slide first")
+    }
+
     func test_hostMarkedText_typedMatchAdvancesTheSessionWithoutPaintingOverTheHostPrediction() {
         let rig = retained(makeCoordinatorRig())
         startVisibleSession(in: rig)

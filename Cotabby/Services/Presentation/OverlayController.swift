@@ -51,7 +51,7 @@ final class OverlayController: SuggestionOverlayControlling {
     /// Everything needed to re-render the visible inline ghost after a consumed-prefix advance
     /// without touching Accessibility again.
     private struct InlineSession {
-        let fullText: String
+        var fullText: String
         var consumedUTF16: Int
         /// The host's caret box when `consumedUTF16` was zero; all rows derive from it.
         let anchorCaretRect: CGRect
@@ -680,11 +680,19 @@ final class OverlayController: SuggestionOverlayControlling {
         let full = session.fullText as NSString
         let insertedLength = (insertedText as NSString).length
         let newConsumed = session.consumedUTF16 + insertedLength
-        guard insertedLength > 0, newConsumed < full.length,
-              full.substring(with: NSRange(location: session.consumedUTF16, length: insertedLength)) == insertedText,
-              full.substring(from: newConsumed) == remainingText
+        guard insertedLength > 0, newConsumed <= full.length, !remainingText.isEmpty,
+              full.substring(with: NSRange(location: session.consumedUTF16, length: insertedLength)) == insertedText
         else {
             return false
+        }
+        // Within the drawn text the rest must be the ghost's own. Once the drawn text is used up,
+        // what follows is the next word "Next word" decoded ahead, which starts exactly where the
+        // drawn text ends: lay it out from the same caret box, like the rest of a slide. Re-placing
+        // it from the session's first caret drew it over the text just typed.
+        if newConsumed < full.length {
+            guard full.substring(from: newConsumed) == remainingText else { return false }
+        } else {
+            session.fullText = full.substring(to: newConsumed) + remainingText
         }
         session.consumedUTF16 = newConsumed
         guard let layout = makeLayout(for: session) else {
