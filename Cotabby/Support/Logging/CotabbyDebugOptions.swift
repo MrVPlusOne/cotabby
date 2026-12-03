@@ -24,6 +24,21 @@ nonisolated enum CotabbyDebugOptions {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
     }
 
+    /// `~/Library/Logs/<app>/`, created on demand: where every debug artifact goes (logs, screen
+    /// captures, the AX dump). Debug output holds typed text and screen captures, so it stays in a
+    /// local folder; the Desktop is often synced to iCloud or OneDrive.
+    static var logsDirectory: URL? {
+        guard let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let bundleName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Cotabby"
+        let directory = library
+            .appendingPathComponent("Logs", isDirectory: true)
+            .appendingPathComponent(bundleName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
     /// The swift-log floor applied to the always-on `OSLogHandler` and the debug-only file sinks.
     ///
     /// swift-log only skips evaluating a log call's `@autoclosure` message (and building its

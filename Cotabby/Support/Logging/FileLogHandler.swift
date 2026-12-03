@@ -139,16 +139,7 @@ nonisolated final class JSONLFileWriter: @unchecked Sendable {
     }
 
     private static func makeLogFileURL(fileName: String) -> URL? {
-        let fileManager = FileManager.default
-        guard let libraryURL = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first else {
-            return nil
-        }
-        let bundleName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? "Cotabby"
-        let directory = libraryURL
-            .appendingPathComponent("Logs", isDirectory: true)
-            .appendingPathComponent(bundleName, isDirectory: true)
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appendingPathComponent(fileName)
+        CotabbyDebugOptions.logsDirectory?.appendingPathComponent(fileName)
     }
 }
 

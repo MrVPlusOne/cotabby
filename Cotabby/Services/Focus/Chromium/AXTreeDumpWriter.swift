@@ -4,7 +4,7 @@ import Logging
 
 /// File overview:
 /// Renders the focused AX element plus its ancestors and children to plain text and overwrites
-/// `~/Desktop/cotabby-ax-dump.txt`. This is a developer diagnostic for triaging caret-placement and
+/// `~/Library/Logs/<app>/ax-dump.txt`. This is a developer diagnostic for triaging caret-placement and
 /// host-AX-publish issues (primarily Chrome contenteditables), kept out of `FocusSnapshotResolver`
 /// so that hot path stays focused on snapshot assembly rather than diagnostic disk I/O.
 ///
@@ -42,7 +42,7 @@ enum AXTreeDumpWriter {
             return
         }
         lastDumpedElementID = focusedElementIdentifier
-        writeAXTreeDumpToDesktop(
+        writeAXTreeDump(
             focusedElement: focusedElement,
             app: applicationName,
             bundle: bundleIdentifier
@@ -50,12 +50,12 @@ enum AXTreeDumpWriter {
     }
 
     /// Renders the focused element plus its ancestors and children to plain text and overwrites
-    /// `~/Desktop/cotabby-ax-dump.txt`. The file is overwritten so the user (or an AI debugger)
+    /// `~/Library/Logs/<app>/ax-dump.txt`. The file is overwritten so the user (or an AI debugger)
     /// always inspects the latest snapshot at a stable path.
     ///
     /// Writes are best-effort: a failed disk write is logged through `CotabbyLogger.focus` and
     /// does not propagate, since AX dumping is purely diagnostic.
-    private static func writeAXTreeDumpToDesktop(focusedElement: AXUIElement, app: String, bundle: String) {
+    private static func writeAXTreeDump(focusedElement: AXUIElement, app: String, bundle: String) {
         let timestamp = Self.dumpTimestampFormatter.string(from: Date())
         var out = "========== AX TREE DUMP ==========\n"
         out += "Timestamp: \(timestamp)\n"
@@ -79,12 +79,11 @@ enum AXTreeDumpWriter {
 
         out += "========== END DUMP ==========\n"
 
-        guard let desktopURL = FileManager.default
-            .urls(for: .desktopDirectory, in: .userDomainMask).first else {
-            CotabbyLogger.focus.error("AX dump skipped: no Desktop directory available")
+        guard let logsURL = CotabbyDebugOptions.logsDirectory else {
+            CotabbyLogger.focus.error("AX dump skipped: no Logs directory available")
             return
         }
-        let targetURL = desktopURL.appendingPathComponent("cotabby-ax-dump.txt", isDirectory: false)
+        let targetURL = logsURL.appendingPathComponent("ax-dump.txt", isDirectory: false)
         do {
             try out.write(to: targetURL, atomically: true, encoding: .utf8)
             CotabbyLogger.focus.debug(
