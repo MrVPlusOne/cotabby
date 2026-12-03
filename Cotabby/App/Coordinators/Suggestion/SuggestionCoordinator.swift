@@ -345,20 +345,16 @@ final class SuggestionCoordinator: ObservableObject {
             }
         }
 
+        // Screen text is extra context for the next request. When it expires or is lost, a
+        // suggestion already shown or being generated stays, and the next request goes without
+        // it. Hiding it here made suggestions vanish whenever a slow screen read let the text
+        // expire, with nothing to replace them until the next keystroke. A switch to another
+        // conversation is caught by the field's identity (focus, window title), which retires
+        // the suggestion on its own path.
         visualContextCoordinator.onStateChange = { [weak self] status, excerpt in
             guard let self else { return }
-            let lostContext = self.latestVisualContextText != nil && excerpt == nil
             self.visualContextStatus = status
             self.latestVisualContextText = excerpt
-            // Expired or invalidated screen text must not survive indirectly in a visible tail,
-            // cached completion, or late result. New requests can use the live draft immediately.
-            if lostContext {
-                self.suggestionAnchorCache = SuggestionAnchorCache()
-                self.cancelPredictionWork()
-                self.clearSuggestion()
-                self.hideOverlay(reason: "Overlay hidden because screen context was invalidated.")
-                self.state.settle()
-            }
         }
 
         visualContextCoordinator.onInjectedContextReady = { [weak self] identity in

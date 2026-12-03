@@ -1564,8 +1564,10 @@ extension SuggestionCoordinator {
         // before the typed text). What is on screen now stays until the user acts; the next
         // keystroke's request reads the new excerpt. Only the first excerpt for a field (just
         // focused, or returned to) acts, so a suggestion made without screen context is refreshed,
-        // and only when none is on screen: replacing a shown one made it appear and vanish.
-        if screenContextActedOnIdentity == identity || overlayState.isVisible {
+        // and only when none is on screen or on its way: replacing a shown one made it appear and
+        // vanish, and cancelling one being generated made the user wait for a full reread. Screen
+        // text is background context and must never delay a suggestion.
+        if screenContextActedOnIdentity == identity || overlayState.isVisible || state == .generating {
             screenContextActedOnIdentity = identity
             dropFieldScopedCaches()
             readNewerScreenTextIfPaused()

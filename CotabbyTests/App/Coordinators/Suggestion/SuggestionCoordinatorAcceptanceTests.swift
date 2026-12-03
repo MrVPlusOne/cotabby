@@ -280,6 +280,26 @@ final class SuggestionCoordinatorAcceptanceTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.coordinator.screenContextActedOnIdentity, rig.focusProvider.snapshot.context!.identity)
     }
 
+    /// Screen text is background context: its first excerpt arriving while a suggestion is being
+    /// generated must not cancel it and make the user wait for a new one.
+    func test_firstScreenContextForAFieldLetsASuggestionInProgressFinish() async {
+        let rig = retained(makeCoordinatorRig())
+        var release: CheckedContinuation<Void, Never>?
+        rig.engine.resultProvider = { request in
+            await withCheckedContinuation { release = $0 }
+            return SuggestionResult(generation: request.generation, rawText: " world", text: " world", latency: 0.01)
+        }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { release != nil }
+
+        rig.visualContext.onInjectedContextReady?(rig.focusProvider.snapshot.context!.identity)
+        release?.resume()
+
+        await waitUntil { rig.coordinator.overlayState.isVisible }
+        XCTAssertEqual(rig.engine.requests.count, 1)
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " world")
+    }
+
     func test_laterScreenContextChangesInTheSameFieldLeaveTheSuggestionAlone() async {
         // Reported on a chat page receiving messages: every OCR refresh retired the ghost and
         // regenerated, so a shown suggestion vanished and came back over and over with no input.

@@ -76,16 +76,19 @@ final class SuggestionConversationIsolationTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " world")
     }
 
-    func test_expiringScreenContextRetiresConditionedPrediction() async {
+    /// Screen text is only extra context: its expiry must not take back a suggestion already
+    /// shown in the same field. (Another conversation is caught by the field's identity above.)
+    func test_expiringScreenContextKeepsTheShownSuggestion() async {
         let rig = retained(makeCoordinatorRig())
-        rig.visualContext.onStateChange?(.ready, "Previous conversation")
+        rig.visualContext.onStateChange?(.ready, "This conversation")
         rig.coordinator.schedulePrediction()
         await waitUntil { rig.coordinator.overlayState.isVisible }
         let workID = rig.coordinator.currentWorkID
         rig.visualContext.onStateChange?(.unavailable("Expired"), nil)
-        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertNil(rig.interactionState.activeSession)
-        XCTAssertNotEqual(rig.coordinator.currentWorkID, workID)
+        XCTAssertTrue(rig.coordinator.overlayState.isVisible)
+        XCTAssertNotNil(rig.interactionState.activeSession)
+        XCTAssertEqual(rig.coordinator.currentWorkID, workID)
+        XCTAssertNil(rig.coordinator.latestVisualContextText)
     }
 
     func test_changedScreenTextKeepsTheVisiblePredictionInATerminalScreenField() async {
