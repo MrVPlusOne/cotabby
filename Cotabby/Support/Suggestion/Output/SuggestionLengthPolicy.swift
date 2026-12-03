@@ -19,7 +19,16 @@ enum SuggestionLengthPolicy {
 
     /// Returns `text` trimmed to at most `maximum` words (leading whitespace preserved). When at least
     /// `minimum` words fit before a clause boundary that lies inside the window, the text ends there.
+    /// "Next word" (a maximum of one) shows the word without the punctuation after it ("office", not
+    /// "office."): that punctuation is often wrong, and the user would rather type it than accept it.
     static func trimmed(_ text: String, minimum: Int, maximum: Int) -> String {
+        let kept = withinWordWindow(text, minimum: minimum, maximum: maximum)
+        guard maximum == 1 else { return kept }
+        let wordEnd = kept.lastIndex { $0.isLetter || $0.isNumber }.map { kept.index(after: $0) } ?? kept.startIndex
+        return String(kept[..<wordEnd])
+    }
+
+    private static func withinWordWindow(_ text: String, minimum: Int, maximum: Int) -> String {
         guard maximum > 0 else { return text }
         let text = endingAtSpaceBetweenChineseCharacters(text)
         let words = SuggestionWords.ranges(in: text)

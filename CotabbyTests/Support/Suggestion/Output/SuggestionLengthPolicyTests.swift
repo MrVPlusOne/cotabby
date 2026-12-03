@@ -46,6 +46,20 @@ final class SuggestionLengthPolicyTests: XCTestCase {
         XCTAssertLessThan(trimmed.count, long.count)
     }
 
+    /// "Next word" never offers punctuation: the user types it themselves.
+    func testNextWordDropsThePunctuationAfterTheWord() {
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" office.", minimum: 1, maximum: 1), " office")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" office, then", minimum: 1, maximum: 1), " office")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed("ul!\"", minimum: 1, maximum: 1), "ul")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed("报告。然后", minimum: 1, maximum: 1), "报告")
+        // Apostrophes and hyphens inside the word stay; punctuation alone leaves nothing.
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" don't", minimum: 1, maximum: 1), " don't")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" well-known.", minimum: 1, maximum: 1), " well-known")
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(".", minimum: 1, maximum: 1), "")
+        // Longer presets keep their punctuation.
+        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" for your help.", minimum: 2, maximum: 4), " for your help.")
+    }
+
     func testASpaceBetweenChineseCharactersEndsTheSuggestion() {
         XCTAssertEqual(SuggestionLengthPolicy.trimmed("不错的 虽然剧情有点复杂", minimum: 4, maximum: 7), "不错的")
         XCTAssertEqual(SuggestionLengthPolicy.trimmed("你们。谢谢！  优化一下邮件内容", minimum: 4, maximum: 7), "你们。谢谢！")

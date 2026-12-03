@@ -67,22 +67,23 @@ nonisolated enum VisualContextExcerptSelector {
 
     /// The prompt is continued from its end, so the text nearest the field goes last. OCR reads the
     /// window row by row across every column, which put a sidebar's last line after the message
-    /// right above the field. Lines outside the field's column come first in reading order, then
-    /// the column's lines below the field, then the lines above it from top down, ending with the
-    /// one just above the field. Without geometry the reading order stands.
+    /// right above the field, and mixed a left sidebar's lines into a right panel's paragraphs.
+    /// Lines left of the field's column come first, then those right of it, then the column's
+    /// lines below the field, then the lines above it, each group from top down, so the excerpt
+    /// ends with the line just above the field. Without geometry the reading order stands.
     private static func promptOrder(_ selected: [Candidate], focus: CGRect?) -> [Candidate] {
         guard let focus else { return selected.sorted { $0.index < $1.index } }
-        func rank(_ candidate: Candidate) -> Int {
-            guard let bounds = candidate.bounds, bounds.maxX >= focus.minX, bounds.minX <= focus.maxX else { return 0 }
-            return bounds.midY < focus.midY ? 1 : 2
+        func group(_ bounds: CGRect) -> Int {
+            bounds.maxX < focus.minX ? 0 : bounds.minX > focus.maxX ? 1 : bounds.midY < focus.midY ? 2 : 3
         }
         return selected.sorted { lhs, rhs in
-            let (left, right) = (rank(lhs), rank(rhs))
-            if left != right { return left < right }
-            // Vision's y grows upward, so reading order within the column is descending y.
-            if left > 0, let leftBounds = lhs.bounds, let rightBounds = rhs.bounds, leftBounds.midY != rightBounds.midY {
-                return leftBounds.midY > rightBounds.midY
+            // Lines without a box keep their reading order at the start.
+            guard let left = lhs.bounds, let right = rhs.bounds else {
+                return lhs.bounds == nil && rhs.bounds == nil ? lhs.index < rhs.index : lhs.bounds == nil
             }
+            if group(left) != group(right) { return group(left) < group(right) }
+            // Vision's y grows upward, so top-down order is descending y.
+            if left.midY != right.midY { return left.midY > right.midY }
             return lhs.index < rhs.index
         }
     }

@@ -153,6 +153,27 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         )
     }
 
+    /// Measured in Takode: OCR read a left sidebar and a right panel row by row, so their lines
+    /// alternated and a panel paragraph came out of order. Each side now reads top down.
+    func test_sideColumnsReadTopDownOneSideAtATime() {
+        let lines = [
+            line("Panel paragraph first line", x: 0.85, y: 0.7),
+            line("Sidebar first item", x: 0, y: 0.69),
+            line("Panel paragraph third line", x: 0.85, y: 0.62),
+            line("Panel paragraph second line", x: 0.85, y: 0.66),
+            line("Sidebar second item", x: 0, y: 0.64),
+            line("The message right above the field", x: 0.4, y: 0.3)
+        ]
+        XCTAssertEqual(
+            select(lines, budget: 4000),
+            [
+                "Sidebar first item", "Sidebar second item",
+                "Panel paragraph first line", "Panel paragraph second line", "Panel paragraph third line",
+                "The message right above the field"
+            ].joined(separator: "\n")
+        )
+    }
+
     private func line(_ text: String, x: Double, y: Double) -> OCRTextHygiene.OCRLine {
         .init(text: text, confidence: 1, boundingBox: CGRect(x: x, y: y, width: 0.25, height: 0.03))
     }
