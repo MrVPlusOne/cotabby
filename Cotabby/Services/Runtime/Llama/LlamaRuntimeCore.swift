@@ -327,11 +327,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         let fingerprint: SamplingFingerprint
     }
 
-    /// Describes the last successfully decoded prompt, not the current end of native KV. Sampling
+    /// Describes the prompt tokens the sequence holds, not the current end of native KV. Sampling
     /// may leave a generated tail after this prefix; `obtainAutocompleteSequence` must restore the
     /// validated shared prefix before decoding any new request, including a cancelled sequence.
     private struct CachedSequence {
         let id: Int32
+        /// The prompt the sequence was read for. After a cancelled read, `promptTokens` holds only
+        /// the part of it that was decoded.
         var promptBytes: [UInt8]
         var promptTokens: [Int32]
         var fingerprint: SamplingFingerprint
@@ -608,9 +610,11 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         if adoptSamplingIfNeeded(preparation.fingerprint, options: options),
            let cached = cachedSequence,
            Self.commonPrefixCount(cached.promptBytes, preparation.promptBytes) > 0 {
+            let diagnostics = engine.getCacheDiagnostics(cached.id)
             let reusableTokenCount = Self.reusableTokenCount(
                 commonTokenPrefix: Self.commonPrefixCount(cached.promptTokens, promptTokens),
-                newPromptTokenCount: promptTokens.count
+                newPromptTokenCount: promptTokens.count,
+                checkpoint: diagnostics.uses_partial_checkpoint ? Int(diagnostics.checkpoint_position) : nil
             )
 
             if reusableTokenCount > 0 {
@@ -626,10 +630,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                     if status == .cancelled {
                         // The caller's request was superseded between prompt batches. Do NOT
                         // rebuild fresh here: that would decode the full stale prompt right after
-                        // its cancellation. A partially decoded new prompt has no matching
-                        // description, so discard it and surface cancellation.
-                        destroyCachedSequence()
-                        droppedCacheReason = "the previous request was cancelled while reading its prompt"
+                        // its cancellation. Keep what was decoded for the next request.
+                        keepPartialSequence(cached.id, preparation: preparation)
                         throw CancellationError()
                     }
                     if status != .ok {
@@ -657,9 +659,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                     return cached.id
                 }
 
-                let checkpoint = engine.getCacheDiagnostics(cached.id).checkpoint_position
                 lastRebuildReason = "checkpoint missed: the prompt changed at token \(reusableTokenCount), "
-                    + "before the saved point at token \(checkpoint)"
+                    + "before the saved point at token \(diagnostics.checkpoint_position)"
                 logTrimRejectionIfNeeded(reusableTokenCount: reusableTokenCount)
             }
         }
@@ -757,12 +758,13 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         var tokens = preparation.promptTokens
         let status = engine.decodePrompt(seqID, &tokens, Int32(tokens.count), 0)
         guard status == .ok else {
-            engine.destroySequence(seqID)
             if status == .cancelled {
                 // Superseded between prompt batches; skip the remaining stale prompt so a new
-                // request can acquire the lock. Quiet cancellation, no runtime error.
+                // request can acquire the lock, but keep what was decoded. Quiet cancellation.
+                keepPartialSequence(seqID, preparation: preparation)
                 throw CancellationError()
             }
+            engine.destroySequence(seqID)
             throw LlamaRuntimeError.generationFailed("Prompt decoding failed.")
         }
 
@@ -773,6 +775,26 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             fingerprint: preparation.fingerprint
         )
         return seqID
+    }
+
+    /// Keeps a sequence whose prompt read was cancelled. The engine checks for cancellation between
+    /// batches, so the sequence holds exactly the prompt's first `decoded_token_count` tokens, and
+    /// the next request that shares them continues from there. Typing cancels most long reads;
+    /// throwing them away made each request in a burst read the whole prompt from the start again
+    /// ("nothing cached yet": 18 of 100 completions, median 693 ms).
+    private func keepPartialSequence(_ sequenceID: Int32, preparation: PreparedPrompt) {
+        let decoded = Int(engine.getCacheDiagnostics(sequenceID).decoded_token_count)
+        guard decoded > 0, decoded <= preparation.promptTokens.count else {
+            engine.destroySequence(sequenceID)
+            cachedSequence = nil
+            return
+        }
+        cachedSequence = CachedSequence(
+            id: sequenceID,
+            promptBytes: preparation.promptBytes,
+            promptTokens: Array(preparation.promptTokens.prefix(decoded)),
+            fingerprint: preparation.fingerprint
+        )
     }
 
     /// Records a cold fallback without permanently disabling prefill. A checkpoint is bounded:
@@ -855,10 +877,28 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         return config
     }
 
-    private static func reusableTokenCount(commonTokenPrefix: Int, newPromptTokenCount: Int) -> Int {
+    /// How many cached tokens a request keeps. At least one token is always read, so the read
+    /// ends with fresh logits. On models restored from a checkpoint (`checkpoint` non-nil), the
+    /// last `tailRereadTokens` are read again when the checkpoint allows it: the engine saves its
+    /// resume point where a read starts (or eight tokens before its end), so reading only the
+    /// newly typed token put the resume point on the prompt's last token. Typing inside a word
+    /// re-splits that token, which missed the checkpoint and read the whole prompt again (7 of
+    /// 100 completions). Reading a few tokens costs about the same as reading one.
+    static func reusableTokenCount(commonTokenPrefix: Int, newPromptTokenCount: Int, checkpoint: Int?) -> Int {
         guard newPromptTokenCount > 1 else { return 0 }
-        return min(commonTokenPrefix, newPromptTokenCount - 1)
+        let kept = min(commonTokenPrefix, newPromptTokenCount - 1)
+        guard let checkpoint else { return kept }
+        let tailKept = min(kept, newPromptTokenCount - tailRereadTokens)
+        // The engine restores a checkpoint plus at most eight replayed tokens.
+        guard tailKept >= checkpoint, tailKept - checkpoint <= checkpointReplayTokens else { return kept }
+        return tailKept
     }
+
+    /// Prompt tokens read again on every request, so the resume point sits this far from the end.
+    static let tailRereadTokens = 4
+    /// `CHECKPOINT_TAIL_TOKENS` in CotabbyInference: how far past its checkpoint a sequence can be
+    /// restored.
+    static let checkpointReplayTokens = 8
 
     private static func commonPrefixCount<Element: Equatable>(_ lhs: [Element], _ rhs: [Element]) -> Int {
         var index = 0

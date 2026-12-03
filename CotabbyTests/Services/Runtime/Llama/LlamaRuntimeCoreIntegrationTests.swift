@@ -173,6 +173,57 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         XCTAssertEqual(reused.text, fresh.text)
     }
 
+    /// Typing a word one letter at a time re-splits the prompt's last token on most keystrokes.
+    /// Every keystroke must still restore the cache instead of reading the whole prompt again.
+    func testTypingInsideAWordKeepsTheCache() throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let base = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my "
+        let words = ["fe", "fee", "feed", "feedb", "feedba", "feedbac", "feedback"]
+        _ = try core.generate(prompt: base + "f", options: options)
+        var reused: [String] = []
+        for typed in words {
+            reused.append(try core.generate(prompt: base + typed, options: options).text)
+            XCTAssertNil(core.lastRebuildReason, "\(typed): \(core.lastRebuildReason ?? "")")
+            XCTAssertGreaterThan(core.lastReusedPromptTokens, 0, typed)
+        }
+        for (typed, text) in zip(words, reused) {
+            core.resetPromptCache()
+            let fresh = try core.generate(prompt: base + typed, options: options)
+            XCTAssertEqual(text, fresh.text, "Reading the tail again changed the completion for \(typed)")
+        }
+    }
+
+    /// A read cancelled between batches keeps the prompt prefix it decoded, and the next request
+    /// continues from there with the same result as a fresh read.
+    func testCancelledPromptReadKeepsWhatItDecoded() throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let sentence = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my notes. "
+        let prompt = String(repeating: sentence, count: 35) + "See you on"
+        _ = try core.generate(prompt: prompt, options: options)
+        _ = try core.generate(prompt: prompt, options: options)
+        let fullReuse = core.lastReusedPromptTokens
+        // The abort lands from another thread while the prompt is read in 256-token batches;
+        // try a few delays until one falls between batches (a partial read keeps fewer tokens
+        // than a complete one).
+        for delay in [0.02, 0.05, 0.1, 0.2] {
+            core.resetPromptCache()
+            let operationID = UUID()
+            DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+                core.abortInFlightGeneration(operationID: operationID)
+            }
+            _ = try? core.generate(prompt: prompt, options: options, operationID: operationID)
+            let resumed = try core.generate(prompt: prompt, options: options)
+            guard core.lastReusedPromptTokens > 0, core.lastReusedPromptTokens < fullReuse - 8 else { continue }
+            core.resetPromptCache()
+            let fresh = try core.generate(prompt: prompt, options: options)
+            XCTAssertEqual(resumed.text, fresh.text)
+            return
+        }
+        XCTFail("No abort landed between prompt batches")
+    }
+
     private var options: LlamaGenerationOptions {
         LlamaGenerationOptions(
             maxPredictionTokens: 12,
