@@ -107,7 +107,9 @@ final class PhrasePredictionScoringTests: XCTestCase {
         let sharedScreen = scenePhrase(id: "work-2", text: "Another distinct sentence here.", screen: valid[0].scenario?.screenText ?? "")
         assertInvalid(corpus([valid[0], sharedScreen]), "Each phrase needs its own screen context")
         assertInvalid(corpus([scenePhrase(text: " Please send it.")]), "Untrimmed phrase")
-        assertInvalid(corpus([scenePhrase(text: "Send it.")]), "Phrase needs at least three words")
+        // Outside the canonical corpus two words are enough (completion-log cases score the word
+        // being typed); one is not.
+        assertInvalid(corpus([scenePhrase(text: "Send.")]), "Phrase needs at least three words (two outside the canonical corpus)")
         assertInvalid(corpus([scenePhrase(screen: "Too short to be a screen.")]), "Screen context outside fixture bounds")
     }
 

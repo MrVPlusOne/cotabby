@@ -112,7 +112,8 @@ def read_selection(args):
             or len({p["text"].strip().lower() for p in phrases}) != len(phrases)
             or not set(p["category"] for p in phrases).issubset(CATEGORIES)
             or (canonical and collections.Counter(p["category"] for p in phrases) != dict.fromkeys(CATEGORIES, 191))
-            or any(not p["id"] or p["text"] != p["text"].strip() or len(words(p["text"])) < 3 for p in phrases)):
+            or any(not p["id"] or p["text"] != p["text"].strip() or len(words(p["text"])) < (3 if canonical else 2)
+                   for p in phrases)):
         raise ValueError("Invalid corpus: expected 1337 unique phrases, 191 per category, at least three words each")
     screens = [p.get("scenario", {}).get("screenText", "") for p in phrases]
     if len(set(screens)) != len(phrases) or any(len(screen) < 40 or len(screen) > 4000 for screen in screens):
@@ -205,6 +206,24 @@ def inject_environment(value, environment):
         for item in value:
             count += inject_environment(item, environment)
     return count
+
+
+def screen_budget_corpus(corpus_path, characters):
+    """A copy of the corpus whose screen texts keep only their last `characters` characters (whole
+    lines), the text nearest the field, after their first line (the scenario's marker, which keeps
+    every screen distinct). Replays the same cases at a smaller screen-context budget."""
+    corpus = json.loads(corpus_path.read_text())
+    for phrase in corpus["phrases"]:
+        scenario = phrase.get("scenario") or {}
+        first, _, rest = scenario.get("screenText", "").partition("\n")
+        tail = rest[-characters:] if characters > 0 else ""
+        if len(rest) > len(tail) and "\n" in tail:
+            tail = tail[tail.index("\n") + 1:]
+        scenario["screenText"] = (first + ("\n" + tail if tail else "")).ljust(40, ".")
+    out = ROOT / "build/eval/screen-budget" / f"{corpus_path.stem}-screen{characters}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(corpus, ensure_ascii=False, indent=1))
+    return out
 
 
 def duration(seconds):
@@ -518,6 +537,7 @@ def run(args):
         "samplingOverrides": overrides,
         "selection": {"split": args.split, "splitSeed": args.split_seed, "screenPerCategory": args.screen_per_category,
                       "perCategory": args.per_category, "limit": args.limit},
+        "screenChars": getattr(args, "screen_chars", None),
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     patch_arguments = ("diff", "HEAD", "--", "Cotabby", "CotabbyTests", "Cotabby.xcodeproj", "CotabbyInfo.plist", "Config", "project.yml", "scripts")
@@ -781,6 +801,8 @@ def main():
         command.add_argument("--profile", choices=("plain", "personalized"), default="plain", help="personalized includes a synthetic name and English language preference")
         command.add_argument("--mode", choices=("word", "character"), default="word")
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
+        command.add_argument("--screen-chars", type=int,
+                             help="Replay with each screen text cut to its last N characters, nearest the field")
         command.add_argument("--workers", type=int, choices=(1, 2, 3), default=3,
                              help="Independent inference workers (default: 3); use 1 for uncontended latency")
         command.add_argument("--per-category", type=int, help="N scenarios per selected category; corpus order for all, hash order within a split")
@@ -822,6 +844,8 @@ def main():
     command.add_argument("--name", required=True, help="New immutable baseline folder name")
     args = parser.parse_args()
     try:
+        if getattr(args, "screen_chars", None) is not None:
+            args.corpus = screen_budget_corpus(args.corpus or CORPUS, args.screen_chars)
         {"plan": show_plan, "run": run, "compare": compare, "save-baseline": save_baseline}[args.command](args)
     except KeyboardInterrupt:
         parser.exit(130, "Interrupted; completed phrase records and logs remain in the results directory.\n")

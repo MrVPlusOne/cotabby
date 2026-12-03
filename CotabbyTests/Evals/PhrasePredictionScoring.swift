@@ -51,7 +51,9 @@ struct PhrasePredictionCorpus: Codable {
         for phrase in phrases {
             try require(!phrase.id.isEmpty, "Empty phrase ID")
             try require(phrase.text == phrase.text.trimmingCharacters(in: .whitespacesAndNewlines), "Untrimmed phrase")
-            try require(PhrasePredictionScorer.wordRanges(in: phrase.text).count >= 3, "Phrase needs at least three words")
+            // Completion-log corpora score a single typed word after the one leading the phrase.
+            try require(PhrasePredictionScorer.wordRanges(in: phrase.text).count >= (canonical ? 3 : 2),
+                        "Phrase needs at least three words (two outside the canonical corpus)")
             guard let scene = phrase.scenario else { throw ValidationError.invalid("Missing scenario: \(phrase.id)") }
             try require(!scene.applicationName.isEmpty && !scene.bundleIdentifier.isEmpty && !scene.kind.isEmpty, "Incomplete surface")
             try require(scene.screenText.count >= 40 && scene.screenText.count <= 4000, "Screen context outside fixture bounds")

@@ -195,6 +195,20 @@ class PhraseEvalCLITests(unittest.TestCase):
             self.assertNotIn('__TESTROOT__/Release', item)
         self.assertIn('__PLATFORMS__/Developer/Frameworks', target['TestingEnvironmentVariables']['DYLD_FRAMEWORK_PATH'])
 
+    def test_screen_budget_keeps_the_marker_and_the_lines_nearest_the_field(self):
+        # The study of smaller screen budgets replays the same cases: the marker line keeps each
+        # screen distinct, and the cut keeps whole lines from the end, the ones nearest the field.
+        corpus = dict(version=2, language='en', provenance='test', phrases=[dict(id='a', category='work', text='one two three',
+                      scenario=dict(screenText='[Mail · completion 1]\nfar away line\nnearer line\nline right above'))])
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(eval_cli, 'ROOT', pathlib.Path(directory)):
+            source = pathlib.Path(directory) / 'cases.json'
+            source.write_text(json.dumps(corpus))
+            cut = json.loads(eval_cli.screen_budget_corpus(source, 30).read_text())
+            none = json.loads(eval_cli.screen_budget_corpus(source, 0).read_text())
+        self.assertEqual(cut['phrases'][0]['scenario']['screenText'], '[Mail · completion 1]\nnearer line\nline right above')
+        self.assertTrue(none['phrases'][0]['scenario']['screenText'].startswith('[Mail · completion 1]...'))
+        self.assertEqual(len(none['phrases'][0]['scenario']['screenText']), 40)
+
     def test_runtime_checks_require_an_explicit_model_before_any_build(self):
         with self.assertRaisesRegex(ValueError, 'requires --model'):
             eval_cli.run(argparse.Namespace(runtime_checks=True, model=None))

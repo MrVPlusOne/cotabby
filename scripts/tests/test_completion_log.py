@@ -1,5 +1,6 @@
 """The completion-log reader must print records for analysis, build corpora phrase_eval accepts that
 score exactly the words the user typed next, and write a judge sheet with the live suggestion."""
+import importlib.util
 import json
 import pathlib
 import subprocess
@@ -21,6 +22,30 @@ def record(record_id, typed, typed_next, shown=" office", saved=True):
                     trace=dict(tokens=[dict(text=shown, probability=0.4)], stopReason="low_certainty", promptTokens=40,
                                reusedPromptTokens=30, certaintyFloor=0.2, keepsFirstWord=True)),
         outcome=dict(acceptedText="", typedNext=typed_next), saved=saved, comment="wrong place", replays=[])
+
+
+SCRIPT = ROOT / "scripts/completion_log.py"
+SPEC = importlib.util.spec_from_file_location("completion_log", SCRIPT)
+log_cli = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(log_cli)
+
+
+class FailureTypeTests(unittest.TestCase):
+    """Each failed completion is filed under what went wrong against what the user typed next."""
+    def kind(self, shown, typed, typed_text="See you at the", screen=""):
+        r = record("aaaa1111", typed_text, typed, shown=shown)
+        r["inputs"]["screenText"] = screen
+        r["output"]["shown"] = shown
+        return log_cli.failure_type(r)
+
+    def test_kinds(self):
+        self.assertIsNone(self.kind(" station", " station tomorrow morning."))
+        self.assertEqual(self.kind(None, " station tomorrow morning."), "nothing-shown")
+        self.assertEqual(self.kind(" station.", " station tomorrow morning."), "punctuation")
+        self.assertEqual(self.kind(" station at noon", " station tomorrow morning."), "went-too-far")
+        self.assertEqual(self.kind(" office", " station tomorrow morning."), "wrong-word")
+        self.assertEqual(self.kind(" office", " station tomorrow morning.", screen="Meet at the station"), "screen-miss")
+        self.assertEqual(self.kind("下午", "上午十点在会议室见面吧。", typed_text="我们明天"), "wrong-word")
 
 
 class CompletionLogTests(unittest.TestCase):
@@ -57,12 +82,24 @@ class CompletionLogTests(unittest.TestCase):
     def test_corpus_scores_the_typed_continuation_and_passes_phrase_eval_validation(self):
         self.run_script("corpus", "--out", self.temp.name)
         english = json.loads((pathlib.Path(self.temp.name) / "completions-en.json").read_text())
-        self.assertEqual(english["phrases"][0]["text"], "the station tomorrow morning.")
-        self.assertEqual(english["phrases"][0]["scenario"]["documentPrefix"], "See you at ")
+        # The word before the caret's word leads (unscored), so the word being typed is scored.
+        self.assertEqual(english["phrases"][0]["text"], "at the station tomorrow morning.")
+        self.assertEqual(english["phrases"][0]["scenario"]["documentPrefix"], "See you ")
         self.assertTrue((pathlib.Path(self.temp.name) / "completions-zh.json").exists())
         plan = subprocess.run([sys.executable, str(ROOT / "scripts/phrase_eval.py"), "plan", "--corpus",
                                str(pathlib.Path(self.temp.name) / "completions-en.json")], capture_output=True, text=True)
         self.assertEqual(plan.returncode, 0, plan.stderr)
+
+    def test_failures_corpus_keeps_only_failed_completions_with_their_kind(self):
+        # a and b showed " office" / "下午" where the user typed something else; c has no reference.
+        # a's typed word ("station") was on screen, so it is a screen-context miss.
+        self.run_script("corpus", "--failures", "--out", self.temp.name)
+        manifest = json.loads((pathlib.Path(self.temp.name) / "failures-manifest.json").read_text())
+        self.assertEqual(sorted((m["language"], m["failure"]) for m in manifest), [("en", "screen-miss"), ("zh", "wrong-word")])
+        english = json.loads((pathlib.Path(self.temp.name) / "failures-en.json").read_text())
+        self.assertEqual(english["phrases"][0]["id"], "screen-miss-aaaa1111")
+        # The marker line leads, so the screen line nearest the field stays last.
+        self.assertTrue(english["phrases"][0]["scenario"]["screenText"].startswith("[Re: offsite · completion aaaa1111]\n"))
 
     def test_judge_sheet_carries_the_live_suggestion_and_comment(self):
         self.run_script("judge", "--out", self.temp.name)

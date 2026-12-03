@@ -21,6 +21,13 @@ ctrl-opt-B.
                   shown, suggestions from phrase_eval reports at the same points, and what the user
                   typed next.
 
+  corpus and judge with --failures keep only completions that went wrong against what the user
+  typed next, a few per language and failure type, spread across apps (`failure_type`), and write
+  failures-<lang>.json plus failures-manifest.json. phrase_eval's --screen-chars replays them with
+  a smaller screen budget:
+      python3 scripts/completion_log.py corpus --failures --out build/completions
+      python3 scripts/phrase_eval.py run --corpus build/completions/failures-en.json --context screen --workers 1 --screen-chars 1000
+
 Everything stays local; the files contain the user's own writing and screen text.
 """
 import argparse
@@ -143,46 +150,139 @@ def reference(record, lang):
     text = typed[: end.end()] if end else typed
     if lang == "zh":
         return text[:40]
+    if not end and not text[-1:].isspace():
+        # Recorded after five words, the last one possibly half typed ("actually u").
+        text = text[: text.rstrip().rfind(" ") + 1] if " " in text.strip() else ""
     words = list(re.finditer(r"\S+", text))
     return text[: words[11].end()] if len(words) > 12 else text
 
 
-def corpus(args):
-    folders = ("recent", "kept", "saved") if args.all else ("kept", "saved")
+FAILURE_TYPES = ("wrong-word", "went-too-far", "nothing-shown", "punctuation", "screen-miss")
+
+
+def failure_type(record):
+    """How a completion went wrong against what the user typed next, or None when what it showed
+    was right (the start of what they typed).
+
+    wrong-word: the first word shown was not the one typed. screen-miss: the same, but the typed
+    word was in the screen text. went-too-far: the first word was right and later ones wrong (the
+    stop came too late). nothing-shown: no suggestion although the user typed on. punctuation: the
+    words were right but the punctuation or spacing after them was not."""
+    typed = record["outcome"].get("typedNext") or ""
+    shown = record["output"].get("shown") or ""
+    if not shown.strip():
+        return "nothing-shown"
+    if typed.startswith(shown) or typed.lstrip().startswith(shown.lstrip()):
+        return None
+    letters = lambda text: re.sub(r"[\W_]+", "", text.lower())
+    if letters(typed).startswith(letters(shown)):
+        return "punctuation"
+    lang = language(record)
+    first = lambda text: (WORD.findall(text) or [""])[0].lower() if lang == "en" else re.sub(r"\s+", "", text)[:2]
+    if first(shown) == first(typed):
+        return "went-too-far"
+    screen = (record["inputs"].get("screenText") or "").lower()
+    target = first(typed)
+    return "screen-miss" if len(target) >= (2 if lang == "zh" else 4) and target in screen else "wrong-word"
+
+
+def phrase(record, index, phrase_id):
+    """A phrase_eval phrase scoring the words the user typed next, or None when they are too few
+    or the context already contains them."""
+    lang = language(record)
+    before = record["inputs"]["typedText"]
+    # The phrase benchmark never scores a phrase's first word. The word before the one the user
+    # was in leads the phrase, so the word being typed (most "Next word" misses) is scored too.
+    words_start = before.rstrip()[: before.rstrip().rfind(" ") + 1].rstrip()
+    split = words_start.rfind(" ") + 1 if lang == "en" else max(0, len(before.rstrip()) - 2)
+    text = (before[split:] + reference(record, lang)).strip()
+    prefix = before[:split]
+    if len(WORD.findall(text)) < (1 if lang == "zh" else 2):
+        return None
+    if lang == "zh" and not HAN.search(reference(record, lang)):
+        # Only punctuation followed ("。"): nothing for a word benchmark to score.
+        return None
+    title = record.get("windowTitle") or record["applicationName"]
+    screen = (record["inputs"].get("screenText") or "").strip()
+    # The marker line keeps every screen distinct; it leads, so the line right above the field stays last.
+    marker = f"[{title} · completion {record['id'][:8]}]"
+    screen = f"{marker}\n{screen[-(3990 - len(marker)):]}" if screen else marker
+    folded = lambda value: " ".join(w.lower() for w in WORD.findall(value))
+    if folded(text) in folded(screen + " " + prefix):
+        return None
+    return dict(
+        id=phrase_id, category=CATEGORIES[index % len(CATEGORIES)], text=text,
+        scenario=dict(kind="completion-log", applicationName=record["applicationName"],
+                      bundleIdentifier=record["bundleIdentifier"], windowTitle=title, fieldPlaceholder="",
+                      documentPrefix=prefix, screenText=screen.ljust(40, ".")))
+
+
+def failure_cases(records, per_type):
+    """Up to `per_type` failed completions per language and failure type, newest first and taken
+    from each app in turn, with one case per typed continuation (bursts repeat the same one)."""
+    groups = collections.defaultdict(lambda: collections.defaultdict(list))
+    seen = set()
+    for record in sorted(records, key=lambda r: r["createdAt"], reverse=True):
+        kind = failure_type(record)
+        lang = language(record)
+        key = (phrase(record, 0, "key") or {}).get("text", "").lower()
+        if kind is None or key in seen:
+            continue
+        seen.add(key)
+        groups[(lang, kind)][record["applicationName"]].append(record)
+    cases = []
+    for (lang, kind), by_app in sorted(groups.items()):
+        queues = [list(items) for items in by_app.values()]
+        picked = []
+        while len(picked) < per_type and any(queues):
+            for queue in queues:
+                if queue and len(picked) < per_type:
+                    picked.append(queue.pop(0))
+        cases += [(kind, record) for record in picked]
+    return cases
+
+
+def evaluation_records(args):
+    folders = ("recent", "kept", "saved") if args.all or args.failures else ("kept", "saved")
     records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext")]
+    if not args.failures:
+        return [(None, r) for r in records]
+    usable = [r for r in records if phrase(r, 0, "check") is not None]
+    return failure_cases(usable, args.per_type)
+
+
+def corpus(args):
+    cases = evaluation_records(args)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    stem = "failures" if args.failures else "completions"
     phrases = collections.defaultdict(list)
-    for index, record in enumerate(records):
+    manifest = []
+    for index, (kind, record) in enumerate(cases):
+        item = phrase(record, index, f"{kind}-{record['id'][:8]}" if kind else f"completion-{record['id'][:8]}")
+        if item is None:
+            continue
         lang = language(record)
-        before = record["inputs"]["typedText"]
-        # The phrase benchmark never scores a phrase's first word, so the word the user was in
-        # (or had just finished) leads the phrase and every word they typed next is scored.
-        split = before.rstrip().rfind(" ") + 1 if lang == "en" else max(0, len(before.rstrip()) - 2)
-        text = (before[split:] + reference(record, lang)).strip()
-        prefix = before[:split]
-        if len(WORD.findall(text)) < (1 if lang == "zh" else 3):
-            continue
-        title = record.get("windowTitle") or record["applicationName"]
-        screen = (record["inputs"].get("screenText") or "").strip()
-        screen = f"{screen}\n[{title} · completion {record['id'][:8]}]" if screen else f"{record['applicationName']} · {title} · completion {record['id'][:8]}"
-        if text.lower() in (screen + " " + prefix).lower():
-            continue
-        phrases[lang].append(dict(
-            id=f"completion-{record['id'][:8]}", category=CATEGORIES[index % len(CATEGORIES)], text=text,
-            scenario=dict(kind="completion-log", applicationName=record["applicationName"],
-                          bundleIdentifier=record["bundleIdentifier"], windowTitle=title, fieldPlaceholder="",
-                          documentPrefix=prefix, screenText=screen[:4000].ljust(40, "."))))
+        phrases[lang].append(item)
+        manifest.append(dict(id=item["id"], language=lang, failure=kind, app=record["applicationName"],
+                             shown=record["output"].get("shown"), typedNext=record["outcome"]["typedNext"],
+                             createdAt=record["createdAt"]))
     for lang, items in phrases.items():
-        path = out / f"completions-{lang}.json"
+        path = out / f"{stem}-{lang}.json"
         path.write_text(json.dumps(dict(version=2, language=lang, phrases=items,
             provenance="The user's own writing from Cotabby's local completion log."), ensure_ascii=False, indent=1))
         print(f"{path}: {len(items)} phrases")
+    if args.failures:
+        (out / "failures-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+        counts = collections.Counter((m["language"], m["failure"]) for m in manifest)
+        print("cases:", ", ".join(f"{lang} {kind} {n}" for (lang, kind), n in sorted(counts.items())))
+        print("apps:", dict(collections.Counter(m["app"] for m in manifest)))
 
 
 def judge(args):
-    folders = ("recent", "kept", "saved") if args.all else ("kept", "saved")
-    records = [r for r in load(args.log, folders) if r["outcome"].get("typedNext")]
+    cases = evaluation_records(args)
+    records = [record for _, record in cases]
+    kinds = {record["id"]: kind for kind, record in cases}
     extra = collections.defaultdict(dict)
     for report_path in args.report or []:
         label, _, path = report_path.partition("=")
@@ -194,7 +294,8 @@ def judge(args):
     out.mkdir(parents=True, exist_ok=True)
     with (out / "judge.jsonl").open("w") as sheet:
         for record in records:
-            row_id = f"completion-{record['id'][:8]}"
+            kind = kinds.get(record["id"])
+            row_id = f"{kind}-{record['id'][:8]}" if kind else f"completion-{record['id'][:8]}"
             suggestions = {"live": record["output"].get("shown") or ""}
             suggestions.update(extra.get(row_id, {}))
             sheet.write(json.dumps(dict(
@@ -219,6 +320,9 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("--out", default="build/completions")
         command.add_argument("--all", action="store_true", help="Also use recent completions, not only kept and saved ones")
+        command.add_argument("--failures", action="store_true",
+                             help="Only failed completions (all folders), a few per language and failure type")
+        command.add_argument("--per-type", type=int, default=8, help="With --failures: cases per language and failure type")
         if name == "judge":
             command.add_argument("--report", action="append", help="label=path/to/report.json from phrase_eval on the corpus")
     args = parser.parse_args()
