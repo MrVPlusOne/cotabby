@@ -12,6 +12,7 @@ nonisolated enum VisualContextExcerptSelector {
         let text: String
         let score: Double
         let bounds: CGRect?
+        let isBehind: Bool
     }
 
     static func select(
@@ -37,13 +38,15 @@ nonisolated enum VisualContextExcerptSelector {
             let score: Double
             if let bounds = line.boundingBox, let focus = focusBounds {
                 // A neighboring message in the editor's column outranks a equally close sidebar.
+                // Text covered by a popover or another window ranks after the layer the user is in.
                 score = abs(bounds.midY - focus.midY) + (sharesColumn(bounds, with: focus) ? 0 : 1)
+                    + (line.isBehind ? 1 : 0)
             } else {
                 // OCR arrives in reading order. Without geometry, favor the latest visible lines
                 // rather than spending the entire budget on the top toolbar and oldest messages.
                 score = -Double(index)
             }
-            return Candidate(index: index, text: text, score: score, bounds: line.boundingBox)
+            return Candidate(index: index, text: text, score: score, bounds: line.boundingBox, isBehind: line.isBehind)
         }
         var remaining = maxCharacters
         var selected: [Candidate] = []
@@ -57,7 +60,7 @@ nonisolated enum VisualContextExcerptSelector {
                 remaining -= text.count + separator
             } else if selected.isEmpty {
                 selected.append(Candidate(index: index, text: String(text.prefix(remaining)), score: candidate.score,
-                                          bounds: candidate.bounds))
+                                          bounds: candidate.bounds, isBehind: candidate.isBehind))
                 remaining = 0
             }
         }
@@ -69,10 +72,13 @@ nonisolated enum VisualContextExcerptSelector {
     /// right above the field, and mixed a left sidebar's lines into a right panel's paragraphs.
     /// Lines left of the field's column come first, then those right of it, then the column's
     /// lines below the field, then the lines above it, each group from top down, so the excerpt
-    /// ends with the line just above the field. Without geometry the reading order stands.
+    /// ends with the line just above the field. Text covered by a popover or another window (only
+    /// Accessibility text knows it is there) comes before all of them. Without geometry the
+    /// reading order stands.
     private static func promptOrder(_ selected: [Candidate], focus: CGRect?) -> [Candidate] {
         guard let focus else { return selected.sorted { $0.index < $1.index } }
-        func group(_ bounds: CGRect) -> Int {
+        func group(_ candidate: Candidate, _ bounds: CGRect) -> Int {
+            if candidate.isBehind { return -1 }
             guard sharesColumn(bounds, with: focus) else { return bounds.midX < focus.midX ? 0 : 1 }
             return bounds.midY < focus.midY ? 2 : 3
         }
@@ -81,7 +87,8 @@ nonisolated enum VisualContextExcerptSelector {
             guard let left = lhs.bounds, let right = rhs.bounds else {
                 return lhs.bounds == nil && rhs.bounds == nil ? lhs.index < rhs.index : lhs.bounds == nil
             }
-            if group(left) != group(right) { return group(left) < group(right) }
+            let (leftGroup, rightGroup) = (group(lhs, left), group(rhs, right))
+            if leftGroup != rightGroup { return leftGroup < rightGroup }
             // Vision's y grows upward, so top-down order is descending y.
             if left.midY != right.midY { return left.midY > right.midY }
             return lhs.index < rhs.index

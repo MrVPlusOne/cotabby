@@ -84,6 +84,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             ScreenCaptureMemory.shared.capture(for: fieldKey, screenText: $0)
         }
         record.screenGeometry = capture?.geometry
+        record.inputs.accessibility = capture?.accessibility
         let id = store.add(record, screenshot: capture?.image)
         latestID = id
         latestShownAt = shownText == nil ? nil : now
@@ -176,6 +177,7 @@ nonisolated final class ScreenCaptureMemory: @unchecked Sendable {
         let screenText: String
         let image: CGImage
         let geometry: CompletionRecord.ScreenGeometry
+        var accessibility: CompletionRecord.AccessibilityReading?
     }
 
     static let shared = ScreenCaptureMemory()

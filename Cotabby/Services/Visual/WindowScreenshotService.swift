@@ -23,6 +23,10 @@ struct CapturedWindowScreenshot {
     /// Where the focused field itself sits in `image`, so its text and pixels can be kept out of
     /// screen context. Nil when the host reports no frame or the field lies outside the capture.
     var fieldRegion: FocusedFieldScreenRegion?
+    /// The captured rectangle and the caret's centre in global top-left display points, the space
+    /// Accessibility frames use (`WindowAccessibilityText`).
+    var captureRect: CGRect?
+    var caretPoint: CGPoint?
 }
 
 /// Test seam for screen capture.
@@ -169,7 +173,9 @@ struct WindowScreenshotService: WindowScreenshotCapturing {
             windowTitle: matchingWindow.title,
             focusBounds: focusBounds,
             composerBounds: composerBounds,
-            fieldRegion: fieldRegion
+            fieldRegion: fieldRegion,
+            captureRect: sourceRect,
+            caretPoint: CGPoint(x: caret.midX, y: caret.midY)
         )
     }
 
