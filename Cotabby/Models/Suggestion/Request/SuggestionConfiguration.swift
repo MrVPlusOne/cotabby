@@ -24,6 +24,16 @@ struct SuggestionWordRange: Equatable, Hashable, Sendable {
         return SuggestionWordRange(lowWords: clampedLow, highWords: clampedHigh)
     }
 
+    /// "Next word" shows one word at a time but decodes up to this many, so after a Tab the next
+    /// word comes from what was already decoded instead of a new model call.
+    static let nextWordLookahead = 3
+
+    /// One word visible at a time, with words decoded ahead held back (the "Next word" preset).
+    var showsOneWordAtATime: Bool { highWords == 1 }
+
+    /// How many words one generation may decode: the range, or the look-ahead for "Next word".
+    var decodedWords: Int { showsOneWordAtATime ? Self.nextWordLookahead : highWords }
+
     var compactLabel: String { "\(lowWords)-\(highWords) w" }
     var promptInstruction: String {
         highWords == 1 ? "Return only the next word." : "Return only the next \(lowWords) to \(highWords) words."

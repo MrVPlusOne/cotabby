@@ -397,7 +397,10 @@ extension SuggestionCoordinator {
         }
         // Presentation remains opt-in, but on-device lookahead needs partials internally to know
         // whether a newly typed character still agrees with the request already being decoded.
+        // "Next word" presents its first word as soon as it is complete, while the words after it
+        // are still being decoded (see `applyStreamedPartial`).
         let shouldStreamPartials = settingsSnapshot.streamSuggestionsWhileGenerating
+            || settingsSnapshot.effectiveWordRange.showsOneWordAtATime
         let shouldCollectPartials = shouldStreamPartials || typingPrediction != nil
         workController.replaceGenerationWork(for: workID) { [weak self] in
             guard let self else {
@@ -601,7 +604,11 @@ extension SuggestionCoordinator {
     /// streamed. Matching typed input can instead keep that stream alive; its candidate rebases
     /// only after AX confirms the exact append. All other edits still retire the work ID.
     private func applyStreamedPartial(_ partial: SuggestionResult, workID: UInt64) {
-        guard workController.isCurrent(workID), !suggestionStreamingState.isFinalized else {
+        // Without animated streaming only a finished first word is shown, at the moment the old
+        // one-word decode would have ended, so decoding ahead never delays it or shows it growing.
+        guard workController.isCurrent(workID), !suggestionStreamingState.isFinalized,
+              settingsSnapshot.streamSuggestionsWhileGenerating || SuggestionWords.hasCompleteFirstWord(partial.rawText)
+        else {
             return
         }
         focusModel.refreshIfStale(maxAgeMilliseconds: Self.freshSnapshotReuseWindowMilliseconds)
@@ -635,7 +642,7 @@ extension SuggestionCoordinator {
         let buffered = bufferedCompletionText(spacedText, visibleText: text, context: liveContext, isFinal: false)
         let candidate = ActiveSuggestionSession(baseContext: liveContext, fullText: buffered,
             initialVisibleCharacterCount: wordOnly ? text.count : nil,
-            showFollowingWords: settingsSnapshot.showFollowingWords, latency: partial.latency)
+            showFollowingWords: settingsSnapshot.presentsFollowingWords, latency: partial.latency)
         let visible = candidate.remainingText
         let growsBuffer = interactionState.activeSession.map {
             $0.remainingText == visible && buffered.count > $0.fullText.count && buffered.hasPrefix($0.fullText)

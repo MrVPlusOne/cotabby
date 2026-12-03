@@ -19,13 +19,27 @@ enum SuggestionLengthPolicy {
 
     /// Returns `text` trimmed to at most `maximum` words (leading whitespace preserved). When at least
     /// `minimum` words fit before a clause boundary that lies inside the window, the text ends there.
-    /// "Next word" (a maximum of one) shows the word without the punctuation after it ("office", not
-    /// "office."): that punctuation is often wrong, and the user would rather type it than accept it.
-    static func trimmed(_ text: String, minimum: Int, maximum: Int) -> String {
+    /// With `endsAtPunctuation` ("Next word", including the words decoded ahead) the text ends before
+    /// its first punctuation ("office", not "office."): that punctuation is often wrong, and the user
+    /// would rather type it than accept it. Apostrophes and hyphens inside a word stay.
+    static func trimmed(_ text: String, minimum: Int, maximum: Int, endsAtPunctuation: Bool = false) -> String {
         let kept = withinWordWindow(text, minimum: minimum, maximum: maximum)
-        guard maximum == 1 else { return kept }
-        let wordEnd = kept.lastIndex { $0.isLetter || $0.isNumber }.map { kept.index(after: $0) } ?? kept.startIndex
-        return String(kept[..<wordEnd])
+        guard endsAtPunctuation else { return kept }
+        var end = kept.startIndex
+        var index = kept.startIndex
+        while index < kept.endIndex {
+            let character = kept[index]
+            let next = kept.index(after: index)
+            if character.isLetter || character.isNumber {
+                end = next
+            } else if !character.isWhitespace {
+                let insideWord = "'’-".contains(character) && end == index
+                    && next < kept.endIndex && (kept[next].isLetter || kept[next].isNumber)
+                guard insideWord else { break }
+            }
+            index = next
+        }
+        return String(kept[..<end])
     }
 
     private static func withinWordWindow(_ text: String, minimum: Int, maximum: Int) -> String {

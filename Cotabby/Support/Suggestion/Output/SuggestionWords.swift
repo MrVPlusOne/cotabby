@@ -34,6 +34,16 @@ nonisolated enum SuggestionWords {
         return ranges
     }
 
+    /// Whether `text` holds a whole first word: something (a space, punctuation, the next word)
+    /// follows it, so decoding has moved past it and it will not grow.
+    static func hasCompleteFirstWord(_ text: String) -> Bool {
+        guard let first = ranges(in: text).first else { return false }
+        let rest = text[first.upperBound...]
+        if !rest.isEmpty { return true }
+        // Segmentation attaches punctuation to the word before it: "office." is one range.
+        return text[first].last.map { !$0.isLetter && !$0.isNumber } ?? false
+    }
+
     /// Han ideographs, Hiragana and Katakana: the scripts written without spaces between words.
     static func isSpaceless(_ character: Character) -> Bool {
         guard let scalar = character.unicodeScalars.first else {

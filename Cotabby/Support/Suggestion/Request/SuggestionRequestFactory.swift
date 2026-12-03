@@ -293,7 +293,7 @@ enum SuggestionRequestFactory {
     ) -> Int {
         let tokensPerWord = LanguageCatalog.effectiveTokensPerWord(for: responseLanguages)
         let languageAware = SuggestionWordRange.predictionTokenBudget(
-            highWords: wordRange.highWords,
+            highWords: wordRange.decodedWords,
             tokensPerWord: tokensPerWord
         )
         let base = max(configuration.maxPredictionTokens, languageAware)

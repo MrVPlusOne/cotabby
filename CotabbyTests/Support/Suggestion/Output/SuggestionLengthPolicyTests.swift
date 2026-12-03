@@ -46,18 +46,28 @@ final class SuggestionLengthPolicyTests: XCTestCase {
         XCTAssertLessThan(trimmed.count, long.count)
     }
 
-    /// "Next word" never offers punctuation: the user types it themselves.
-    func testNextWordDropsThePunctuationAfterTheWord() {
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" office.", minimum: 1, maximum: 1), " office")
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" office, then", minimum: 1, maximum: 1), " office")
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed("ul!\"", minimum: 1, maximum: 1), "ul")
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed("报告。然后", minimum: 1, maximum: 1), "报告")
-        // Apostrophes and hyphens inside the word stay; punctuation alone leaves nothing.
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" don't", minimum: 1, maximum: 1), " don't")
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed(" well-known.", minimum: 1, maximum: 1), " well-known")
-        XCTAssertEqual(SuggestionLengthPolicy.trimmed(".", minimum: 1, maximum: 1), "")
-        // Longer presets keep their punctuation.
+    /// "Next word" and the words it decodes ahead end before the first punctuation: the user types
+    /// punctuation themselves.
+    func testNextWordEndsBeforeThePunctuation() {
+        let nextWord = { (text: String) in SuggestionLengthPolicy.trimmed(text, minimum: 1, maximum: 3, endsAtPunctuation: true) }
+        XCTAssertEqual(nextWord(" office."), " office")
+        XCTAssertEqual(nextWord(" office tomorrow, then we"), " office tomorrow")
+        XCTAssertEqual(nextWord("ul!\""), "ul")
+        XCTAssertEqual(nextWord("报告。然后"), "报告")
+        // Apostrophes and hyphens inside a word stay; punctuation alone leaves nothing.
+        XCTAssertEqual(nextWord(" don't go"), " don't go")
+        XCTAssertEqual(nextWord(" well-known."), " well-known")
+        XCTAssertEqual(nextWord("."), "")
+        // Other presets keep their punctuation.
         XCTAssertEqual(SuggestionLengthPolicy.trimmed(" for your help.", minimum: 2, maximum: 4), " for your help.")
+    }
+
+    func testFirstWordIsCompleteOnceSomethingFollowsIt() {
+        XCTAssertFalse(SuggestionWords.hasCompleteFirstWord(" offi"))
+        XCTAssertTrue(SuggestionWords.hasCompleteFirstWord(" office "))
+        XCTAssertTrue(SuggestionWords.hasCompleteFirstWord(" office."))
+        XCTAssertTrue(SuggestionWords.hasCompleteFirstWord(" office tom"))
+        XCTAssertFalse(SuggestionWords.hasCompleteFirstWord(""))
     }
 
     func testASpaceBetweenChineseCharactersEndsTheSuggestion() {

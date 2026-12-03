@@ -18,7 +18,7 @@ extension SuggestionCoordinator {
             ) { buffered = prediction }
         }
         if !isFinal {
-            let visibleCount = settingsSnapshot.showFollowingWords ? visibleText.count
+            let visibleCount = settingsSnapshot.presentsFollowingWords ? visibleText.count
                 : SuggestionSessionReconciler.nextAcceptanceChunk(from: visibleText).count
             buffered = StreamedGhostTextPolicy.completedBufferedPrediction(buffered, visibleCharacterCount: visibleCount)
         }
@@ -30,7 +30,7 @@ extension SuggestionCoordinator {
         let fullText = bufferedCompletionText(prediction, visibleText: visibleText, context: context, isFinal: isFinal)
         return interactionState.startSession(fullText: fullText,
             initialVisibleCharacterCount: wordEndingOnly || fullText != visibleText ? visibleText.count : nil,
-            showFollowingWords: settingsSnapshot.showFollowingWords, liveContext: context, latency: latency)
+            showFollowingWords: settingsSnapshot.presentsFollowingWords, liveContext: context, latency: latency)
     }
 
     func completionPresentation(

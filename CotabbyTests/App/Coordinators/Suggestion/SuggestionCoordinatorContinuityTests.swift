@@ -75,6 +75,32 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
+    /// "Next word" decodes ahead without showing it: the first word appears once it is complete,
+    /// while the decode goes on (never half a word, and no later than a one-word decode would end),
+    /// and a Tab then reveals the next decoded word with no new model call.
+    func testNextWordShowsTheFirstWordEarlyAndTabRevealsTheWordDecodedAhead() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedWordCountPreset: .nextWord, debounceMilliseconds: 1)
+        ))
+        let gate = ResultGate()
+        defer { gate.resume(text: "world again tomorrow"); rig.coordinator.stop() }
+        rig.engine.partialTexts = ["worl", "world ag"]
+        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == ["world"] }
+        XCTAssertEqual(rig.engine.requests.first?.wordRange?.decodedWords, SuggestionWordRange.nextWordLookahead)
+
+        gate.resume(text: "world again tomorrow")
+        await waitUntil { rig.interactionState.activeSession?.fullText == "world again tomorrow" }
+        XCTAssertEqual(rig.overlayController.shownTexts, ["world"], "the words decoded ahead stay hidden")
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
     func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),

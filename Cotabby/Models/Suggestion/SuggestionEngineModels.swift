@@ -207,6 +207,12 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
         isUsingCustomWordCountRange ? customWordCountRange : selectedWordCountPreset.range
     }
 
+    /// Whether the words after the next one are shown. "Next word" never shows them: the words it
+    /// decodes ahead stay hidden until a Tab reaches them.
+    var presentsFollowingWords: Bool {
+        showFollowingWords && !effectiveWordRange.showsOneWordAtATime
+    }
+
     /// Whether a quick second Accept Word press accepts the rest of the suggestion in the app with
     /// this bundle identifier. Matching is exact, like `ShortcutResolver`, so this agrees with the
     /// per-app bindings the input monitor used to classify the press.
