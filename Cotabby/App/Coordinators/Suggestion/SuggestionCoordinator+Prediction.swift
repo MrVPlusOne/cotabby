@@ -448,7 +448,12 @@ extension SuggestionCoordinator {
         guard workController.isCurrent(workID), state != .generating,
               let request = settledRequests.removeValue(forKey: result.generation) else { return }
         let producedNothing = result.text.isEmpty || result.suppressionReason != nil
-        if state == .idle, producedNothing, let live = focusModel.snapshot.context {
+        // "Next word" leaves punctuation to the user, so a model that expects a comma or full stop
+        // next did have an answer. Marking it "nothing to suggest" read as a failure, often in
+        // Chinese (a third of the Chinese completions in Takode in one test).
+        let expectsPunctuation = request.wordRange?.showsOneWordAtATime == true
+            && result.rawText.first(where: { !$0.isWhitespace }).map { !$0.isLetter && !$0.isNumber } == true
+        if state == .idle, producedNothing, !expectsPunctuation, let live = focusModel.snapshot.context {
             statusIndicator?.show(.noSuggestion, in: live)
         }
         let shown = state == .ready ? interactionState.activeSession?.remainingText : nil

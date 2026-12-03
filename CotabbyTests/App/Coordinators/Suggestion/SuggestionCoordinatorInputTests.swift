@@ -542,4 +542,17 @@ final class SuggestionCoordinatorInputTests: SuggestionCoordinatorRigTestCase {
         XCTAssertEqual(rig.coordinator.state, .idle)
         XCTAssertNil(rig.interactionState.activeSession)
     }
+
+    /// Chinese through an input method: the key that commits a composition is handled while the
+    /// hold is still on, so the release itself must ask for a suggestion for the committed text.
+    func test_hostMarkedText_releaseWithoutASessionRequestsASuggestion() async {
+        let rig = retained(makeCoordinatorRig())
+        rig.coordinator.handleSupportedSnapshot(snapshot(markedLength: 2))
+        XCTAssertTrue(rig.engine.requests.isEmpty)
+
+        rig.coordinator.handleSupportedSnapshot(snapshot(markedLength: 0, precedingText: "我们明天"))
+
+        await waitUntil { !rig.engine.requests.isEmpty }
+        XCTAssertFalse(rig.coordinator.isHoldingForHostMarkedText)
+    }
 }

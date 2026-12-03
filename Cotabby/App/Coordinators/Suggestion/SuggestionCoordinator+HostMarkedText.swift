@@ -9,6 +9,9 @@ import Foundation
 /// not finished. The live session is kept, not invalidated: the moment the host commits or drops
 /// its span, the next focus snapshot reconciles the same session against the real text and the
 /// ghost returns (or advances, when the user typed through it meanwhile) without a regeneration.
+/// With no suggestion on screen, the release itself asks for one: the key that committed an input
+/// method's composition was handled while the hold was still on, so nothing else would, and
+/// Chinese typed through an input method went without suggestions.
 extension SuggestionCoordinator {
     static let hostMarkedTextHoldReason =
         "Overlay hidden while the app shows its own inline prediction or composes text."
@@ -25,6 +28,9 @@ extension SuggestionCoordinator {
                     generation: latestGenerationNumber,
                     message: "The app committed or dropped its own inline text; resuming."
                 )
+                if interactionState.activeSession == nil {
+                    schedulePrediction()
+                }
             }
             return false
         }
