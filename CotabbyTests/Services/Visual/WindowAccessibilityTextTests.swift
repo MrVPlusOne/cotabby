@@ -17,6 +17,14 @@ final class WindowAccessibilityTextTests: XCTestCase {
         XCTAssertGreaterThan(WindowAccessibilityText.visionRect(CGRect(x: 600, y: -100, width: 200, height: 25), in: capture).minY, 1)
     }
 
+    /// WeChat exposes almost none of what it shows; OCR stays the fallback there.
+    func test_tooLittleAccessibilityTextFallsBackToOCR() {
+        XCTAssertFalse(WindowAccessibilityText.isUsable(accessibilityText: "嘟嘟小鱼乖要摸头", ocrText: String(repeating: "x", count: 462)))
+        XCTAssertTrue(WindowAccessibilityText.isUsable(accessibilityText: String(repeating: "x", count: 300), ocrText: String(repeating: "x", count: 462)))
+        // Past 1,000 characters it is enough whatever OCR found.
+        XCTAssertTrue(WindowAccessibilityText.isUsable(accessibilityText: String(repeating: "x", count: 1000), ocrText: String(repeating: "x", count: 4000)))
+    }
+
     /// A comment popover over a chat: the chat line behind it shares the field's column and the
     /// quote's row, but belongs to the layer behind, so it comes first and the quote ends the text.
     func test_coveredTextGoesBeforeTheLayerTheUserTypesIn() {

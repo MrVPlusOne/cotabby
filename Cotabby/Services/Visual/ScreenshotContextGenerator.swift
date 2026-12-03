@@ -152,10 +152,10 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
     ) -> Task<WindowAccessibilityText.Reading, Never>? {
         guard configuration.capturesEntireWindow, LlamaSuggestionEngine.resolvedRecordsCompletions(),
               !UserDefaults.standard.bool(forKey: WindowAccessibilityText.comparisonDisabledKey),
-              let captureRect = screenshot.captureRect, let caretPoint = screenshot.caretPoint else { return nil }
+              let captureRect = screenshot.captureRect, let focusBounds = screenshot.focusBounds else { return nil }
         let processIdentifier = pid_t(context.processIdentifier)
         return Task.detached(priority: .utility) {
-            WindowAccessibilityText.read(processIdentifier: processIdentifier, captureRect: captureRect, focusPoint: caretPoint)
+            WindowAccessibilityText.read(processIdentifier: processIdentifier, captureRect: captureRect, focusBounds: focusBounds)
         }
     }
 
@@ -202,10 +202,13 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
                 let text = await Task.detached(priority: .utility) {
                     Self.selectedText(from: reading.lines, context: context, geometry: geometry, configuration: configuration)
                 }.value
+                let bounded = boundedSummaryText(text, configuration: configuration)
                 accessibility = .init(
-                    text: boundedSummaryText(text, configuration: configuration), milliseconds: reading.milliseconds,
-                    ocrMilliseconds: comparison.ocrMilliseconds, onScreenCount: reading.onScreenCount,
-                    coveredCount: reading.coveredCount, offScreenCount: reading.offScreenCount, truncated: reading.truncated
+                    text: bounded,
+                    usable: WindowAccessibilityText.isUsable(accessibilityText: bounded, ocrText: finalContextText),
+                    milliseconds: reading.milliseconds, ocrMilliseconds: comparison.ocrMilliseconds,
+                    visibleCount: reading.visibleCount, coveredCount: reading.coveredCount,
+                    outOfViewCount: reading.outOfViewCount, truncated: reading.truncated
                 )
             }
             ScreenCaptureMemory.shared.remember(.init(
