@@ -146,32 +146,22 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         configuration: VisualContextConfiguration,
         reusedExtraction: Bool
     ) async throws -> VisualContextExcerpt {
-        // The focused field's own lines go first, by position: its text is already the caret prefix,
-        // and the screenshot usually shows a keystroke or two more than the snapshot it is compared
-        // with, so the text-based echo strip below misses exactly the line being typed. On a cache
-        // hit the stale typed text sits inside the same region and is dropped the same way. In a
-        // long document the region is only the caret's line (see `FocusedFieldScreenRegion`).
-        let lines = screenshot.fieldRegion?.excluding(extracted.lines) ?? extracted.lines
-        let droppedFieldLineCount = extracted.lines.count - lines.count
-        // Filter OCR corruption (garbled / symbol-noise / digit-substituted lines) and strip any
-        // line that merely echoes the user's own field text, then sanitize for prompt-injection
-        // safety. No model summarization: a base model conditions fine on cleaned raw context, and
-        // the old summary step cost an extra generation per refresh and could hallucinate.
-        let normalizedText = await Task.detached(priority: .utility) {
-            let cleanedOCR = configuration.capturesEntireWindow ? VisualContextExcerptSelector.select(
-                lines: lines,
+        // On a cache hit the stale typed text sits inside the field's region and is dropped the
+        // same way as on a fresh read (see `screenText`).
+        let droppedFieldLineCount = extracted.lines.count
+            - (screenshot.fieldRegion?.excluding(extracted.lines) ?? extracted.lines).count
+        let geometry = CompletionRecord.ScreenGeometry(
+            focusBounds: screenshot.focusBounds,
+            composerBounds: screenshot.composerBounds,
+            fieldBounds: screenshot.fieldRegion?.bounds
+        )
+        let finalContextText = await Task.detached(priority: .utility) {
+            Self.screenText(
+                lines: extracted.lines,
                 fieldText: context.precedingText + " " + context.trailingText,
-                focusBounds: screenshot.focusBounds,
-                composerBounds: screenshot.composerBounds,
-                maxCharacters: configuration.maxSummaryCharacters
-            ) : OCRTextHygiene.clean(
-                lines: lines,
-                fieldText: context.precedingText + " " + context.trailingText,
-                maxChars: configuration.maxRecognizedCharacters
+                geometry: geometry,
+                configuration: configuration
             )
-            return configuration.capturesEntireWindow
-                ? PromptContextSanitizer.sanitize(cleanedOCR, maxCharacters: configuration.maxRecognizedCharacters)
-                : PromptContextSanitizer.sanitizeOCR(cleanedOCR, maxCharacters: configuration.maxRecognizedCharacters)
         }.value
         try Task.checkCancellation()
 
@@ -183,7 +173,6 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
             )
         }
 
-        let finalContextText = boundedSummaryText(normalizedText, configuration: configuration)
         guard hasMeaningfulSignal(finalContextText, configuration: configuration) else {
             throw Self.noVisibleTextError
         }
@@ -192,11 +181,7 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
                 fieldKey: CompletionLogRecorder.fieldKey(context.elementIdentifier, context.focusChangeSequence),
                 screenText: finalContextText,
                 image: screenshot.image,
-                geometry: .init(
-                    focusBounds: screenshot.focusBounds,
-                    composerBounds: screenshot.composerBounds,
-                    fieldBounds: screenshot.fieldRegion?.bounds
-                )
+                geometry: geometry
             ))
         }
 
@@ -209,6 +194,37 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         )
 
         return VisualContextExcerpt(text: finalContextText)
+    }
+
+    /// The prompt's screen text from one capture's OCR lines. The focused field's own lines go
+    /// first, by position: its text is already the caret prefix, and the screenshot usually shows a
+    /// keystroke or two more than the snapshot it is compared with, so the text-based echo strip
+    /// misses exactly the line being typed (in a long document the region is only the caret's line,
+    /// see `FocusedFieldScreenRegion`). Then OCR corruption and lines echoing the field are dropped,
+    /// the text nearest the field is kept within the budget, and the result is sanitized. No model
+    /// summarization: a base model conditions fine on cleaned raw context. Pure, so stored captures
+    /// can be replayed through it (`ScreenTextReplayTests`).
+    nonisolated static func screenText(
+        lines allLines: [OCRTextHygiene.OCRLine],
+        fieldText: String,
+        geometry: CompletionRecord.ScreenGeometry,
+        configuration: VisualContextConfiguration
+    ) -> String {
+        let fieldRegion = geometry.fieldBounds.flatMap(FocusedFieldScreenRegion.init(bounds:))
+        let lines = fieldRegion?.excluding(allLines) ?? allLines
+        let normalizedText: String
+        if configuration.capturesEntireWindow {
+            let selected = VisualContextExcerptSelector.select(
+                lines: lines, fieldText: fieldText, focusBounds: geometry.focusBounds,
+                composerBounds: geometry.composerBounds, maxCharacters: configuration.maxSummaryCharacters
+            )
+            normalizedText = PromptContextSanitizer.sanitize(selected, maxCharacters: configuration.maxRecognizedCharacters)
+        } else {
+            let cleaned = OCRTextHygiene.clean(lines: lines, fieldText: fieldText, maxChars: configuration.maxRecognizedCharacters)
+            normalizedText = PromptContextSanitizer.sanitizeOCR(cleaned, maxCharacters: configuration.maxRecognizedCharacters)
+        }
+        // The final prompt budget, separate from the OCR cleanup bound.
+        return PromptContextSanitizer.sanitize(normalizedText, maxCharacters: configuration.maxSummaryCharacters)
     }
 
     // MARK: - Extraction cache

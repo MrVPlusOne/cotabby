@@ -21,6 +21,16 @@ ctrl-opt-B.
                   shown, suggestions from phrase_eval reports at the same points, and what the user
                   typed next.
 
+  screen-input    The stored screen captures of completions (all saved ones, plus those behind a
+                  corpus with --corpus), as input for ScreenTextReplayTests, which reruns OCR and
+                  the screen-text pipeline on them with the current code.
+  rescreen        A copy of a corpus whose screen text comes from that replay, so phrase_eval can
+                  compare screen-text changes on the same phrases:
+      python3 scripts/completion_log.py screen-input --corpus build/completions/failures-en.json --out build/screens/input.json
+      TEST_RUNNER_COTABBY_SCREEN_REPLAY=$PWD/build/screens/input.json TEST_RUNNER_COTABBY_SCREEN_REPLAY_OUT=$PWD/build/screens/new.json \
+          xcodebuild test ... -only-testing:CotabbyTests/ScreenTextReplayTests
+      python3 scripts/completion_log.py rescreen --corpus build/completions/failures-en.json --screen build/screens/new.json --out build/screens/failures-en.json
+
   corpus and judge with --failures keep only completions that went wrong against what the user
   typed next, a few per language and failure type, spread across apps (`failure_type`), and write
   failures-<lang>.json plus failures-manifest.json. phrase_eval's --screen-chars replays them with
@@ -203,10 +213,7 @@ def phrase(record, index, phrase_id):
         # Only punctuation followed ("。"): nothing for a word benchmark to score.
         return None
     title = record.get("windowTitle") or record["applicationName"]
-    screen = (record["inputs"].get("screenText") or "").strip()
-    # The marker line keeps every screen distinct; it leads, so the line right above the field stays last.
-    marker = f"[{title} · completion {record['id'][:8]}]"
-    screen = f"{marker}\n{screen[-(3990 - len(marker)):]}" if screen else marker
+    screen = marked_screen(record, record["inputs"].get("screenText") or "")
     folded = lambda value: " ".join(w.lower() for w in WORD.findall(value))
     if folded(text) in folded(screen + " " + prefix):
         return None
@@ -215,6 +222,15 @@ def phrase(record, index, phrase_id):
         scenario=dict(kind="completion-log", applicationName=record["applicationName"],
                       bundleIdentifier=record["bundleIdentifier"], windowTitle=title, fieldPlaceholder="",
                       documentPrefix=prefix, screenText=screen.ljust(40, ".")))
+
+
+def marked_screen(record, screen):
+    """A corpus screen text: a marker line keeps every screen distinct; it leads, so the line right
+    above the field stays last."""
+    title = record.get("windowTitle") or record["applicationName"]
+    marker = f"[{title} · completion {record['id'][:8]}]"
+    screen = screen.strip()
+    return f"{marker}\n{screen[-(3990 - len(marker)):]}" if screen else marker
 
 
 def failure_cases(records, per_type):
@@ -279,6 +295,49 @@ def corpus(args):
         print("apps:", dict(collections.Counter(m["app"] for m in manifest)))
 
 
+def corpus_records(log, corpus_path):
+    """The completion behind each phrase of a corpus built by `corpus`, by phrase id."""
+    by_prefix = {record["id"][:8]: record for record in load(log)}
+    phrases = json.loads(pathlib.Path(corpus_path).read_text())["phrases"]
+    return {p["id"]: by_prefix.get(p["id"].rsplit("-", 1)[-1]) for p in phrases}
+
+
+def screen_input(args):
+    records = [r for r in load(args.log, ("saved",))]
+    if args.corpus:
+        records += [r for r in corpus_records(args.log, args.corpus).values() if r]
+    captures, missing = {}, 0
+    for record in records:
+        geometry = record.get("screenGeometry")
+        image = pathlib.Path(args.log) / "images" / (record.get("screenshotFile") or "")
+        if not geometry or not record.get("screenshotFile") or not image.is_file():
+            missing += 1
+            continue
+        field_text = record["inputs"]["typedText"] + " " + (record["inputs"].get("textAfterCaret") or "")
+        captures[record["id"]] = dict(id=record["id"], image=str(image), fieldText=field_text, geometry=geometry)
+    out = pathlib.Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(list(captures.values()), ensure_ascii=False, indent=1))
+    print(f"{out}: {len(captures)} captures; {missing} completions without a stored capture")
+
+
+def rescreen(args):
+    corpus_path = pathlib.Path(args.corpus)
+    corpus_data = json.loads(corpus_path.read_text())
+    screens = json.loads(pathlib.Path(args.screen).read_text())
+    records = corpus_records(args.log, corpus_path)
+    replaced = 0
+    for item in corpus_data["phrases"]:
+        record = records.get(item["id"])
+        if record and record["id"] in screens:
+            item["scenario"]["screenText"] = marked_screen(record, screens[record["id"]]).ljust(40, ".")
+            replaced += 1
+    out = pathlib.Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(corpus_data, ensure_ascii=False, indent=1))
+    print(f"{out}: screen text replaced in {replaced} of {len(corpus_data['phrases'])} phrases")
+
+
 def judge(args):
     cases = evaluation_records(args)
     records = [record for _, record in cases]
@@ -325,6 +384,13 @@ def main():
         command.add_argument("--per-type", type=int, default=8, help="With --failures: cases per language and failure type")
         if name == "judge":
             command.add_argument("--report", action="append", help="label=path/to/report.json from phrase_eval on the corpus")
+    screens = commands.add_parser("screen-input")
+    screens.add_argument("--corpus", help="Also the completions behind this corpus's phrases")
+    screens.add_argument("--out", default="build/screens/input.json")
+    rescreened = commands.add_parser("rescreen")
+    rescreened.add_argument("--corpus", required=True)
+    rescreened.add_argument("--screen", required=True, help="ScreenTextReplayTests output")
+    rescreened.add_argument("--out", required=True)
     args = parser.parse_args()
     if args.command == "last":
         print("\n\n".join(markdown(r) for r in load(args.log)[: args.count]))
@@ -334,7 +400,7 @@ def main():
         matches = [r for r in load(args.log) if r["id"].startswith(args.id)]
         print(markdown(matches[0]) if matches else f"No completion with id {args.id}")
     else:
-        {"corpus": corpus, "judge": judge}[args.command](args)
+        {"corpus": corpus, "judge": judge, "screen-input": screen_input, "rescreen": rescreen}[args.command](args)
 
 
 if __name__ == "__main__":

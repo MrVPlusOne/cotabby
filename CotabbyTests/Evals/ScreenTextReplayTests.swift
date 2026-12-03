@@ -1,0 +1,61 @@
+import ImageIO
+import XCTest
+@testable import Cotabby
+
+/// Opt-in replay of the screen-text pipeline on screen captures stored in the completion log: OCR
+/// on each stored picture, then `ScreenshotContextGenerator.screenText` with the field geometry
+/// recorded beside it. A change to how screen text is chosen can then be compared on the user's
+/// own screens, before and after, and fed to phrase_eval.
+///
+/// `scripts/completion_log.py screen-input` writes the input list, and `rescreen` puts the output
+/// into a phrase_eval corpus. Run with
+/// `TEST_RUNNER_COTABBY_SCREEN_REPLAY=<input.json> TEST_RUNNER_COTABBY_SCREEN_REPLAY_OUT=<out.json>`
+/// and `-only-testing:CotabbyTests/ScreenTextReplayTests`. `TEST_RUNNER_COTABBY_SCREEN_REPLAY_LINES`
+/// also writes each capture's OCR lines with their boxes, for studying the selection offline.
+@MainActor
+final class ScreenTextReplayTests: XCTestCase {
+    /// One stored capture: the picture, the field's text at the time, and where the field was.
+    private struct Capture: Decodable {
+        let id: String
+        let image: String
+        let fieldText: String
+        let geometry: CompletionRecord.ScreenGeometry
+    }
+
+    func testReplayStoredCaptures() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let input = environment["COTABBY_SCREEN_REPLAY"], let output = environment["COTABBY_SCREEN_REPLAY_OUT"] else {
+            throw XCTSkip("Set TEST_RUNNER_COTABBY_SCREEN_REPLAY and TEST_RUNNER_COTABBY_SCREEN_REPLAY_OUT")
+        }
+        let captures = try JSONDecoder().decode([Capture].self, from: Data(contentsOf: URL(fileURLWithPath: input)))
+        let configuration = VisualContextConfiguration.local
+        let extractor = ScreenTextExtractor(
+            maxImageDimension: configuration.maxImageDimension,
+            maxRecognizedCharacters: configuration.maxRecognizedCharacters
+        )
+        var texts: [String: String] = [:]
+        var recognized: [String: [[String: Any]]] = [:]
+        for capture in captures {
+            guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: capture.image) as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                XCTFail("Unreadable capture \(capture.image)")
+                continue
+            }
+            let lines = try await extractor.extractText(from: image).lines
+            recognized[capture.id] = lines.map { line in
+                let box = line.boundingBox ?? .zero
+                return ["text": line.text, "confidence": line.confidence,
+                        "box": [box.minX, box.minY, box.width, box.height]]
+            }
+            texts[capture.id] = ScreenshotContextGenerator.screenText(
+                lines: lines, fieldText: capture.fieldText, geometry: capture.geometry, configuration: configuration
+            )
+        }
+        let data = try JSONSerialization.data(withJSONObject: texts, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: URL(fileURLWithPath: output))
+        if let linesOutput = environment["COTABBY_SCREEN_REPLAY_LINES"] {
+            try JSONSerialization.data(withJSONObject: recognized, options: [.sortedKeys])
+                .write(to: URL(fileURLWithPath: linesOutput))
+        }
+    }
+}

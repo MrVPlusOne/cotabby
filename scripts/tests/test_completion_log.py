@@ -101,6 +101,32 @@ class CompletionLogTests(unittest.TestCase):
         # The marker line leads, so the screen line nearest the field stays last.
         self.assertTrue(english["phrases"][0]["scenario"]["screenText"].startswith("[Re: offsite · completion aaaa1111]\n"))
 
+    def test_screen_replay_input_and_rescreened_corpus(self):
+        # Only completions with a stored capture and its geometry can be replayed.
+        log = pathlib.Path(self.log)
+        saved = json.loads((log / "saved" / "a.json").read_text())
+        saved.update(screenshotFile="cap.heic", screenGeometry=dict(focusBounds=[[0.6, 0.2], [0.3, 0.02]]))
+        (log / "saved" / "a.json").write_text(json.dumps(saved))
+        (log / "images").mkdir()
+        (log / "images" / "cap.heic").write_bytes(b"heic")
+        self.run_script("corpus", "--failures", "--out", self.temp.name)
+        corpus = pathlib.Path(self.temp.name) / "failures-en.json"
+        replay_input = pathlib.Path(self.temp.name) / "input.json"
+        self.run_script("screen-input", "--corpus", str(corpus), "--out", str(replay_input))
+        captures = json.loads(replay_input.read_text())
+        self.assertEqual([c["id"] for c in captures], ["aaaa1111"])
+        self.assertEqual(captures[0]["fieldText"], "See you at the ")
+
+        # The replayed screen text replaces the phrase's, behind the same marker line.
+        screens = pathlib.Path(self.temp.name) / "screens.json"
+        screens.write_text(json.dumps({"aaaa1111": "Ana: shall we meet at the station, or the office?"}))
+        out = pathlib.Path(self.temp.name) / "rescreened.json"
+        self.run_script("rescreen", "--corpus", str(corpus), "--screen", str(screens), "--out", str(out))
+        phrase = json.loads(out.read_text())["phrases"][0]
+        self.assertEqual(phrase["scenario"]["screenText"],
+                         "[Re: offsite · completion aaaa1111]\nAna: shall we meet at the station, or the office?")
+        self.assertEqual(phrase["text"], json.loads(corpus.read_text())["phrases"][0]["text"])
+
     def test_judge_sheet_carries_the_live_suggestion_and_comment(self):
         self.run_script("judge", "--out", self.temp.name)
         rows = {json.loads(l)["id"]: json.loads(l) for l in (pathlib.Path(self.temp.name) / "judge.jsonl").read_text().splitlines()}
