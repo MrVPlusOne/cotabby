@@ -24,16 +24,24 @@ nonisolated enum DecodeStopPolicy {
     enum StopReason: String {
         case sentenceBoundary = "sentence_boundary"
         case scaffoldingMarker = "scaffolding_marker"
+        case wordLimit = "word_limit"
     }
 
     static func verdict(
         accumulated: String,
         tokensGenerated: Int,
         minimumTokens: Int = 2,
-        minimumWords: Int = 0
+        minimumWords: Int = 0,
+        maximumWords: Int = 0
     ) -> StopReason? {
         if containsScaffoldingStopMarker(accumulated) {
             return .scaffoldingMarker
+        }
+        // The next word has started past the preset's maximum: everything from here would be
+        // trimmed from the ghost, so stop decoding it. For "Next word" this ends generation one
+        // token into the second word instead of at the token budget.
+        if maximumWords > 0, wordCount(of: accumulated) > maximumWords {
+            return .wordLimit
         }
 
         guard tokensGenerated >= minimumTokens else {

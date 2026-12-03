@@ -425,7 +425,7 @@ struct MenuBarView: View {
     /// Three everyday lengths. With the certainty stop deciding where most suggestions end, the
     /// preset mostly sets an upper bound, and four presets plus Custom were more than it needs.
     private var menuLengthPresets: [SuggestionWordCountPreset] {
-        let common: [SuggestionWordCountPreset] = [.twoToFour, .fourToSeven, .sevenToTwelve]
+        let common: [SuggestionWordCountPreset] = [.nextWord, .twoToFour, .fourToSeven, .sevenToTwelve]
         let current = suggestionSettings.selectedWordCountPreset
         return common.contains(current) || suggestionSettings.lengthChoice == .custom ? common : common + [current]
     }

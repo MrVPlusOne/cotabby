@@ -315,6 +315,7 @@ final class LlamaSuggestionEngine {
             // stayed even. With the certainty stop deciding length, a sentence end is where the
             // suggestion should end, however short.
             sentenceStopMinimumWords: certaintyFloor > 0 ? 0 : request.wordRange?.lowWords ?? 0,
+            sentenceStopMaximumWords: request.isMultiLineEnabled ? 0 : request.wordRange?.highWords ?? 0,
             stopAtArgmaxEOG: resolvedStopAtArgmaxEOG()
         )
     }

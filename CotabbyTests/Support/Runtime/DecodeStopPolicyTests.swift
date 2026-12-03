@@ -102,4 +102,11 @@ final class DecodeStopPolicyTests: XCTestCase {
         )
         XCTAssertNil(DecodeStopPolicy.verdict(accumulated: "好的。", tokensGenerated: 2, minimumWords: 4))
     }
+
+    /// "Next word" stops one token into the second word instead of running to the token budget.
+    func test_verdict_stopsOnceAWordPastTheMaximumBegins() {
+        XCTAssertNil(DecodeStopPolicy.verdict(accumulated: " tomorrow", tokensGenerated: 1, maximumWords: 1))
+        XCTAssertEqual(DecodeStopPolicy.verdict(accumulated: " tomorrow at", tokensGenerated: 2, maximumWords: 1), .wordLimit)
+        XCTAssertNil(DecodeStopPolicy.verdict(accumulated: " tomorrow at", tokensGenerated: 2, maximumWords: 0))
+    }
 }

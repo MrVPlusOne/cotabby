@@ -419,7 +419,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 accumulated: generatedText,
                 tokensGenerated: tokensGenerated,
                 minimumTokens: options.sentenceStopMinimumTokens,
-                minimumWords: options.sentenceStopMinimumWords
+                minimumWords: options.sentenceStopMinimumWords,
+                maximumWords: options.sentenceStopMaximumWords
             ) {
                 stopReason = earlyStop.rawValue
                 break

@@ -25,12 +25,16 @@ struct SuggestionWordRange: Equatable, Hashable, Sendable {
     }
 
     var compactLabel: String { "\(lowWords)-\(highWords) w" }
-    var promptInstruction: String { "Return only the next \(lowWords) to \(highWords) words." }
+    var promptInstruction: String {
+        highWords == 1 ? "Return only the next word." : "Return only the next \(lowWords) to \(highWords) words."
+    }
 }
 
 /// User-facing presets that bound how long one inline suggestion may be.
 /// Treating this as an enum keeps the UI and prompt policy in one source of truth.
 enum SuggestionWordCountPreset: String, CaseIterable, Equatable, Hashable, Sendable, Identifiable {
+    /// Only the word being typed or the next one: the fastest suggestion, and the one most often right.
+    case nextWord = "1"
     case twoToFour = "2-4"
     case fourToSeven = "4-7"
     case sevenToTwelve = "7-12"
@@ -39,13 +43,15 @@ enum SuggestionWordCountPreset: String, CaseIterable, Equatable, Hashable, Senda
     var id: String { rawValue }
 
     var displayLabel: String {
-        "\(rawValue) words"
+        self == .nextWord ? "Next word" : "\(rawValue) words"
     }
 
     /// The shared `SuggestionWordRange` shape so the prompt builder and token-budget math can
     /// consume presets and custom ranges identically.
     var range: SuggestionWordRange {
         switch self {
+        case .nextWord:
+            return SuggestionWordRange(lowWords: 1, highWords: 1)
         case .twoToFour:
             return SuggestionWordRange(lowWords: 2, highWords: 4)
         case .fourToSeven:

@@ -212,6 +212,8 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     /// Minimum whitespace-separated words before the sentence-boundary early stop may fire; the
     /// word-count preset's lower bound, so short sentence ends do not cut a suggestion to one word.
     var sentenceStopMinimumWords: Int = 0
+    /// The preset's maximum word count; decoding stops once a word past it begins. Zero: no limit.
+    var sentenceStopMaximumWords: Int = 0
 
     /// Stop decoding the moment the raw distribution's most-likely next token is end-of-generation,
     /// even when the stochastic sampler drew something else. The model's top choice being "stop"

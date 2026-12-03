@@ -777,7 +777,7 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("--corpus", type=pathlib.Path, help="Explicit version-2 regression corpus; default is the canonical 1337 scenarios")
         command.add_argument("--prompt-variant", choices=("production", "content-only", "compact-surface", "compact-language"), default="production", help="Test-only ablation: content-only omits surface/profile/language hints, retaining screen text")
-        command.add_argument("--word-count", choices=("2-4", "4-7", "7-12", "12-20"), help="Explicit completion length; omitted inherits product defaults")
+        command.add_argument("--word-count", choices=("1", "2-4", "4-7", "7-12", "12-20"), help="Explicit completion length; omitted inherits product defaults")
         command.add_argument("--profile", choices=("plain", "personalized"), default="plain", help="personalized includes a synthetic name and English language preference")
         command.add_argument("--mode", choices=("word", "character"), default="word")
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
