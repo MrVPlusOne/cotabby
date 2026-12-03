@@ -456,8 +456,34 @@ extension SuggestionCoordinator {
 
     /// The screen excerpt a request for `context` may carry. Screen Recording is optional, so a
     /// revoked permission must withhold an excerpt captured while it was still granted.
+    /// While the user types, the text a request started with is kept (see `ScreenTextPin`).
     func screenExcerpt(for context: FocusedInputContext) -> String? {
-        permissionManager.screenRecordingGranted ? visualContextCoordinator.excerpt(for: context) : nil
+        let live = permissionManager.screenRecordingGranted ? visualContextCoordinator.excerpt(for: context) : nil
+        return screenTextPin.text(
+            for: FocusedInputIdentity(elementIdentifier: context.elementIdentifier, focusChangeSequence: context.focusChangeSequence),
+            live: live, at: ProcessInfo.processInfo.systemUptime
+        )
+    }
+
+    /// At a pause in typing, reads a newer screen text into the model in the background, so the
+    /// next keystroke does not pay for rereading the prompt.
+    func readNewerScreenTextIfPaused() {
+        guard state != .generating, let raw = focusModel.snapshot.context else { return }
+        let context = FocusedInputContext(snapshot: raw, generation: 0)
+        let live = permissionManager.screenRecordingGranted ? visualContextCoordinator.excerpt(for: context) : nil
+        guard screenTextPin.hasNewerText(for: raw.identity, live: live, at: ProcessInfo.processInfo.systemUptime) else { return }
+        prewarmEngineForCurrentField(rawContext: raw)
+    }
+
+    /// Restarts the pause timer on each keystroke.
+    func noteTypingForScreenText() {
+        screenTextPin.noteInput(at: ProcessInfo.processInfo.systemUptime)
+        screenTextPauseTask?.cancel()
+        screenTextPauseTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(ScreenTextPin.typingPause * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.readNewerScreenTextIfPaused()
+        }
     }
 
     /// Builds the request for `context` from the context sources every request kind shares.
@@ -1542,6 +1568,7 @@ extension SuggestionCoordinator {
         if screenContextActedOnIdentity == identity || overlayState.isVisible {
             screenContextActedOnIdentity = identity
             dropFieldScopedCaches()
+            readNewerScreenTextIfPaused()
             logStage(
                 "screen-context-refreshed",
                 workID: currentWorkID,

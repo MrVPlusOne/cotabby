@@ -153,7 +153,7 @@ extension SuggestionCoordinator {
     /// Fire-and-forget warmup that builds a minimal request shape for the current focus and asks
     /// the routed engine to prime itself. Generation 0 is intentional — prewarm requests must not
     /// burn real generation numbers, because those drive the stale-result drop logic.
-    private func prewarmEngineForCurrentField(rawContext: FocusedInputSnapshot) {
+    func prewarmEngineForCurrentField(rawContext: FocusedInputSnapshot) {
         let settings = settingsSnapshot
         let configuration = configuration
         let suggestionEngine = suggestionEngine
@@ -205,6 +205,7 @@ extension SuggestionCoordinator {
         recordInputPresentationTiming(event)
         // Any input answers the status mark: the user has moved on from what it said.
         statusIndicator?.hide()
+        noteTypingForScreenText()
         // Give the emoji picker first look at every keystroke so it can drive its trigger state
         // machine. When a capture is involved, the picker owns the interaction: the suggestion
         // pipeline stands down and any lingering ghost text is cleared so it does not show behind the

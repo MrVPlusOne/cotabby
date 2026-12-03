@@ -168,6 +168,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// The field whose screen context the coordinator last acted on. Later excerpts for the same
     /// field only feed the next request (see `handleInjectedContextReady`).
     var screenContextActedOnIdentity: FocusedInputIdentity?
+    /// Screen text kept steady while the user types (see `ScreenTextPin`).
+    var screenTextPin = ScreenTextPin()
+    var screenTextPauseTask: Task<Void, Never>?
 
     /// The post-accept hold (`SuggestionAvailabilityEvaluator.postAcceptHoldMilliseconds`). Fixed
     /// product policy; stored here only so tests can shorten it.
