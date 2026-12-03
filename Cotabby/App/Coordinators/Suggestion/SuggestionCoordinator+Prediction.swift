@@ -1537,8 +1537,10 @@ extension SuggestionCoordinator {
         // come back over and over (with a full prompt rebuild each time, since the screen text sits
         // before the typed text). What is on screen now stays until the user acts; the next
         // keystroke's request reads the new excerpt. Only the first excerpt for a field (just
-        // focused, or returned to) acts, so a suggestion made without screen context is refreshed.
-        if screenContextActedOnIdentity == identity {
+        // focused, or returned to) acts, so a suggestion made without screen context is refreshed,
+        // and only when none is on screen: replacing a shown one made it appear and vanish.
+        if screenContextActedOnIdentity == identity || overlayState.isVisible {
+            screenContextActedOnIdentity = identity
             dropFieldScopedCaches()
             logStage(
                 "screen-context-refreshed",

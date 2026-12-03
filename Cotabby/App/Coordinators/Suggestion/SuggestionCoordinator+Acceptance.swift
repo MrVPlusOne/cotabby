@@ -204,10 +204,11 @@ extension SuggestionCoordinator {
             return false
         }
 
+        // Before the hide that follows a full accept, so the log does not read it as going unused.
+        completionLog?.noteAccepted(acceptedChunk)
         deferAcceptanceBookkeeping { [weak self] in
             self?.recordAcceptedWords(from: acceptedChunk)
             self?.recordSuggestionAcceptedIfFirstChunk(of: sessionForAcceptance)
-            self?.completionLog?.noteAccepted(acceptedChunk)
         }
 
         // The insert just made every geometry cache built from pre-insert reads stale: child-run
@@ -916,6 +917,7 @@ extension SuggestionCoordinator {
     }
 
     func hideOverlay(reason: String) {
+        if overlayController.state.isVisible { completionLog?.noteHidden(reason) }
         overlayPresenter.hide(reason: reason)
     }
 

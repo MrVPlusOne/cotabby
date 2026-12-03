@@ -47,6 +47,11 @@ class CompletionLogTests(unittest.TestCase):
         self.assertIn("````", out)
         self.assertIn("40%", out)
 
+    def test_stats_reports_latency_and_rebuilds(self):
+        out = self.run_script("stats")
+        self.assertIn("Latency ms: median", out)
+        self.assertIn("Prompt rebuilt from scratch", out)
+
     def test_corpus_scores_the_typed_continuation_and_passes_phrase_eval_validation(self):
         self.run_script("corpus", "--out", self.temp.name)
         english = json.loads((pathlib.Path(self.temp.name) / "completions-en.json").read_text())

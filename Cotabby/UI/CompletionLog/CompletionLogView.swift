@@ -192,6 +192,10 @@ private struct CompletionDetailView: View {
                 Text("Accepted: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
             }
             Text("Typed next: \(record.outcome.typedNext?.debugDescription ?? "not yet known")").font(.caption.monospaced())
+            if let hiddenBy = record.outcome.hiddenBy {
+                Text("Went away after \(record.outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)")
+                    .font(.caption).foregroundStyle(.orange)
+            }
         }
     }
 

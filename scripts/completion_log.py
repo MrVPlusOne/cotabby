@@ -7,6 +7,9 @@ the user typed next) under ~/Library/Application Support/Cotabby Dev/CompletionL
 holds the last 100, `saved/` the ones marked in the Recent Completions window or with ctrl-opt-B.
 
   last [N]        Markdown of the N most recent completions (default 3), for pasting to an AI.
+  stats           Where time and suggestions go: latency, how often the prompt was rebuilt and
+                  why (screen text changed, typed text edited, new field), and why shown
+                  suggestions went away.
   show ID         Markdown of one completion (an id prefix is enough).
   corpus          phrase_eval corpora (one per language) whose reference is what the user typed
                   next, from saved completions (or every completion with --all):
@@ -71,9 +74,56 @@ def markdown(record):
         f"- Accepted: {json.dumps(record['outcome'].get('acceptedText', ''), ensure_ascii=False)}; "
         f"typed next: {json.dumps(record['outcome'].get('typedNext'), ensure_ascii=False)}",
     ]
+    if record["outcome"].get("hiddenBy"):
+        lines.append(f"- Went away after {record['outcome'].get('visibleMilliseconds')} ms: {record['outcome']['hiddenBy']}")
     if record.get("comment"):
         lines.append(f"- Comment: {record['comment']}")
     lines += ["", "### Prompt", "", "````", record["prompt"], "````"]
+    return "\n".join(lines)
+
+
+def stats(records):
+    """Summary of latency, prompt rebuilds and disappearing suggestions over the given records."""
+    records = sorted(records, key=lambda r: r["createdAt"])
+    if not records:
+        return "No completions recorded."
+    latency = sorted(r["output"]["latencyMilliseconds"] for r in records)
+    pick = lambda q: latency[min(len(latency) - 1, int(len(latency) * q))]
+    lines = [f"{len(records)} completions, {records[0]['createdAt']} to {records[-1]['createdAt']}",
+             f"Latency ms: median {pick(.5)}, 75% {pick(.75)}, 90% {pick(.9)}, max {latency[-1]}"]
+    causes, slow = collections.Counter(), collections.defaultdict(list)
+    previous = {}
+    for record in records:
+        trace = record["output"].get("trace") or {}
+        key = (record["applicationName"], record.get("windowTitle"))
+        if trace.get("reusedPromptTokens", 0) < 0.5 * max(1, trace.get("promptTokens", 1)):
+            before = previous.get(key)
+            if before is None:
+                cause = "first request in this window"
+            elif (before["inputs"].get("screenText") or "") != (record["inputs"].get("screenText") or ""):
+                cause = "screen text changed" if record["inputs"].get("screenText") and before["inputs"].get("screenText") else "screen text appeared or dropped out"
+            elif before["prompt"].split("\n")[0] != record["prompt"].split("\n")[0]:
+                cause = "window or field description changed"
+            else:
+                cause = "typed text edited before the cached point"
+            causes[cause] += 1
+            slow[cause].append(record["output"]["latencyMilliseconds"])
+        previous[key] = record
+    rebuilt = sum(causes.values())
+    lines.append(f"Prompt rebuilt from scratch: {rebuilt} of {len(records)} ({rebuilt / len(records):.0%})")
+    for cause, count in causes.most_common():
+        times = sorted(slow[cause])
+        lines.append(f"  {count:3d}  {cause} (median {times[len(times) // 2]} ms)")
+    shown = [r for r in records if r["output"].get("shown")]
+    hidden = collections.Counter(r["output"].get("hiddenReason") for r in records if not r["output"].get("shown"))
+    lines.append(f"Shown: {len(shown)}; nothing shown: {sum(hidden.values())}")
+    for reason, count in hidden.most_common():
+        lines.append(f"  {count:3d}  {reason}")
+    gone = [r for r in shown if r["outcome"].get("hiddenBy")]
+    lines.append(f"Shown and went away unaccepted: {len(gone)}")
+    for reason, count in collections.Counter(r["outcome"]["hiddenBy"] for r in gone).most_common():
+        quick = sum(1 for r in gone if r["outcome"]["hiddenBy"] == reason and (r["outcome"].get("visibleMilliseconds") or 0) < 500)
+        lines.append(f"  {count:3d}  {reason} ({quick} within 0.5 s)")
     return "\n".join(lines)
 
 
@@ -156,6 +206,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     last = commands.add_parser("last")
     last.add_argument("count", nargs="?", type=int, default=3)
+    commands.add_parser("stats")
     show = commands.add_parser("show")
     show.add_argument("id")
     for name in ("corpus", "judge"):
@@ -167,6 +218,8 @@ def main():
     args = parser.parse_args()
     if args.command == "last":
         print("\n\n".join(markdown(r) for r in load(args.log)[: args.count]))
+    elif args.command == "stats":
+        print(stats(load(args.log)))
     elif args.command == "show":
         matches = [r for r in load(args.log) if r["id"].startswith(args.id)]
         print(markdown(matches[0]) if matches else f"No completion with id {args.id}")

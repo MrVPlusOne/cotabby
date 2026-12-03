@@ -305,4 +305,5 @@ protocol SuggestionStatusIndicating: AnyObject {
 protocol SuggestionCompletionLogging: AnyObject {
     func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?)
     func noteAccepted(_ text: String)
+    func noteHidden(_ reason: String)
 }

@@ -76,8 +76,35 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertEqual(saved.outcome.acceptedText, " office")
         XCTAssertEqual(saved.outcome.typedNext, " office tomorrow.")
 
+        recorder.noteHidden("Overlay hidden because typing invalidated the current suggestion.")
+        XCTAssertNil(try XCTUnwrap(store.records.first).outcome.hiddenBy, "an accepted suggestion did not go away unused")
+
         recorder.flagLatest()
         XCTAssertTrue(try XCTUnwrap(store.records.first).saved)
+    }
+
+    func test_aShownSuggestionThatGoesAwayRecordsWhyAndHowLong() throws {
+        let store = CompletionLogStore(directory: directory)
+        var now = Date()
+        let recorder = CompletionLogRecorder(
+            store: store, focusPublisher: Empty().eraseToAnyPublisher(), defaults: IsolatedUserDefaults.make(),
+            clock: { now }
+        )
+        let typed = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "See you at the")
+        let request = SuggestionRequestFactory.buildRequest(
+            context: FocusedInputContext(snapshot: typed, generation: 1),
+            settings: CotabbyTestFixtures.settingsSnapshot(),
+            configuration: .standard
+        ).request
+        recorder.record(request, result: SuggestionResult(generation: 1, rawText: " office", text: " office", latency: 0.05),
+                        shownText: " office", hiddenReason: nil)
+        now = now.addingTimeInterval(0.25)
+        recorder.noteHidden("Overlay hidden because screen context was invalidated.")
+        recorder.noteHidden("a later hide is not the reason")
+
+        let outcome = try XCTUnwrap(store.records.first).outcome
+        XCTAssertEqual(outcome.hiddenBy, "Overlay hidden because screen context was invalidated.")
+        XCTAssertEqual(outcome.visibleMilliseconds, 250)
     }
 
     func test_nothingIsRecordedWhenRecordingIsOff() {

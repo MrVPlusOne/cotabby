@@ -40,6 +40,10 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var acceptedText = ""
         /// What the user typed from this point on, once there was enough of it to compare.
         var typedNext: String?
+        /// Why a shown suggestion went away before anything was accepted (the user typing past it,
+        /// a dismissal, a focus or screen change), and how long it had been on screen.
+        var hiddenBy: String?
+        var visibleMilliseconds: Int?
     }
 
     /// A rerun of the recorded prompt from the viewer, with other settings or an edited prompt.
@@ -93,6 +97,9 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
                 + "\(output.trace?.reusedPromptTokens ?? 0) reused; \(output.latencyMilliseconds) ms",
             "- Accepted: `\(outcome.acceptedText)`; typed next: \(outcome.typedNext.map { "`\($0)`" } ?? "unknown")"
         ]
+        if let hiddenBy = outcome.hiddenBy {
+            lines.append("- Went away after \(outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)")
+        }
         if !comment.isEmpty { lines.append("- Comment: \(comment)") }
         if let trace = output.trace {
             let tokens = trace.tokens.map { "`\($0.text)` \(String(format: "%.0f%%", $0.probability * 100))" }

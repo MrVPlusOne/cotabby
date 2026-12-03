@@ -18,6 +18,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
     /// The latest record per field, waiting for the user's next words.
     private var pending: [String: Pending] = [:]
     private var latestID: String?
+    /// When the latest record's suggestion appeared, while it is still on screen.
+    private var latestShownAt: Date?
     private var cancellables = Set<AnyCancellable>()
 
     private struct Pending {
@@ -81,6 +83,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let screenshot = request.visualContextSummary == nil ? nil : ScreenCaptureMemory.shared.latest(for: fieldKey)
         let id = store.add(record, screenshot: screenshot)
         latestID = id
+        latestShownAt = shownText == nil ? nil : now
         // The full field text, not the prompt's window of it: in a long field the window starts
         // mid-document, and the live text would never start with it.
         pending[fieldKey] = Pending(recordID: id, precedingText: context.precedingText, createdAt: now)
@@ -88,7 +91,19 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
 
     func noteAccepted(_ text: String) {
         guard let latestID else { return }
+        latestShownAt = nil
         store.update(latestID) { $0.outcome.acceptedText += text }
+    }
+
+    /// The first reason the latest shown suggestion left the screen without being accepted.
+    func noteHidden(_ reason: String) {
+        guard let latestID, let shownAt = latestShownAt else { return }
+        latestShownAt = nil
+        let visible = Int(clock().timeIntervalSince(shownAt) * 1000)
+        store.update(latestID) { record in
+            record.outcome.hiddenBy = reason
+            record.outcome.visibleMilliseconds = visible
+        }
     }
 
     /// Marks the most recent completion as saved, from the keyboard while typing.

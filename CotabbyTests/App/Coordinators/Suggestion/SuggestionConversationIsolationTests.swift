@@ -88,16 +88,6 @@ final class SuggestionConversationIsolationTests: SuggestionCoordinatorRigTestCa
         XCTAssertNotEqual(rig.coordinator.currentWorkID, workID)
     }
 
-    func test_changedScreenTextReplacesVisiblePredictionEvenWhenHostIdentityIsUnchanged() async {
-        let rig = retained(makeCoordinatorRig())
-        rig.coordinator.schedulePrediction()
-        await waitUntil { rig.coordinator.overlayState.isVisible }
-        rig.visualContext.onInjectedContextReady?(rig.focusProvider.snapshot.context!.identity)
-        XCTAssertFalse(rig.coordinator.overlayState.isVisible)
-        XCTAssertNil(rig.interactionState.activeSession)
-        await waitUntil { rig.engine.requests.count == 2 && rig.coordinator.overlayState.isVisible }
-    }
-
     func test_changedScreenTextKeepsTheVisiblePredictionInATerminalScreenField() async {
         // HerdrM's status line redraws every few seconds; each pane is its own field, so changed
         // screen text there is not a navigation signal and must not retire the visible suggestion.
