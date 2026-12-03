@@ -175,12 +175,6 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         }.value
         try Task.checkCancellation()
 
-        if LlamaSuggestionEngine.resolvedRecordsCompletions() {
-            ScreenCaptureMemory.shared.remember(
-                screenshot.image,
-                for: CompletionLogRecorder.fieldKey(context.elementIdentifier, context.focusChangeSequence)
-            )
-        }
         if CotabbyDebugOptions.isEnabled {
             saveDebugScreenshot(
                 screenshot.image,
@@ -192,6 +186,18 @@ final class ScreenshotContextGenerator: ScreenshotContextGenerating {
         let finalContextText = boundedSummaryText(normalizedText, configuration: configuration)
         guard hasMeaningfulSignal(finalContextText, configuration: configuration) else {
             throw Self.noVisibleTextError
+        }
+        if LlamaSuggestionEngine.resolvedRecordsCompletions() {
+            ScreenCaptureMemory.shared.remember(.init(
+                fieldKey: CompletionLogRecorder.fieldKey(context.elementIdentifier, context.focusChangeSequence),
+                screenText: finalContextText,
+                image: screenshot.image,
+                geometry: .init(
+                    focusBounds: screenshot.focusBounds,
+                    composerBounds: screenshot.composerBounds,
+                    fieldBounds: screenshot.fieldRegion?.bounds
+                )
+            ))
         }
 
         CotabbyLogger.app.debug(

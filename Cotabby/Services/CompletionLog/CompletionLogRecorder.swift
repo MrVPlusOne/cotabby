@@ -62,7 +62,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             request.prompt, settings.model ?? "", "\(settings.maxTokens)", "\(settings.temperature)",
             "\(trace?.certaintyFloor ?? -1)", "\(trace?.keepsFirstWord ?? false)"
         ].joined(separator: "\u{1}"))
-        let record = CompletionRecord(
+        var record = CompletionRecord(
             id: UUID().uuidString, dedupeKey: dedupeKey, createdAt: now, lastSeenAt: now,
             applicationName: context.applicationName, bundleIdentifier: context.bundleIdentifier,
             windowTitle: context.windowTitle, prompt: request.prompt,
@@ -80,8 +80,11 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
                 latencyMilliseconds: Int((result.latency * 1000).rounded()), trace: trace
             )
         )
-        let screenshot = request.visualContextSummary == nil ? nil : ScreenCaptureMemory.shared.latest(for: fieldKey)
-        let id = store.add(record, screenshot: screenshot)
+        let capture = request.visualContextSummary.flatMap {
+            ScreenCaptureMemory.shared.capture(for: fieldKey, screenText: $0)
+        }
+        record.screenGeometry = capture?.geometry
+        let id = store.add(record, screenshot: capture?.image)
         latestID = id
         latestShownAt = shownText == nil ? nil : now
         // The full field text, not the prompt's window of it: in a long field the window starts
@@ -163,24 +166,36 @@ nonisolated enum CompletionContinuation: Equatable {
     }
 }
 
-/// The latest screen capture per field, kept so the completion log can store the picture a
-/// suggestion's screen text came from. Holds a few images; written from the capture pipeline.
+/// The latest screen captures, each with the screen text made from it, kept so the completion log
+/// can store the picture a suggestion's screen text came from. That text is held steady while the
+/// user types (`ScreenTextPin`), so it can come from an older capture than the newest one. Holds a
+/// few images; written from the capture pipeline.
 nonisolated final class ScreenCaptureMemory: @unchecked Sendable {
-    static let shared = ScreenCaptureMemory()
-    private let lock = NSLock()
-    private var images: [(key: String, image: CGImage)] = []
-
-    func remember(_ image: CGImage, for fieldKey: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        images.removeAll { $0.key == fieldKey }
-        images.append((fieldKey, image))
-        if images.count > 3 { images.removeFirst() }
+    struct Capture {
+        let fieldKey: String
+        let screenText: String
+        let image: CGImage
+        let geometry: CompletionRecord.ScreenGeometry
     }
 
-    func latest(for fieldKey: String) -> CGImage? {
+    static let shared = ScreenCaptureMemory()
+    private let lock = NSLock()
+    private var captures: [Capture] = []
+
+    func remember(_ capture: Capture) {
         lock.lock()
         defer { lock.unlock() }
-        return images.last { $0.key == fieldKey }?.image
+        captures.removeAll { $0.fieldKey == capture.fieldKey && $0.screenText == capture.screenText }
+        captures.append(capture)
+        if captures.count > 4 { captures.removeFirst() }
+    }
+
+    /// The field's capture that `screenText` was made from (a request may carry a shortened
+    /// prefix of it), else the field's newest capture.
+    func capture(for fieldKey: String, screenText: String) -> Capture? {
+        lock.lock()
+        defer { lock.unlock() }
+        let field = captures.filter { $0.fieldKey == fieldKey }
+        return field.last { $0.screenText.hasPrefix(screenText) } ?? field.last
     }
 }

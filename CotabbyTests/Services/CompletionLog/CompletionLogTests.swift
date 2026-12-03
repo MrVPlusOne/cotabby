@@ -1,4 +1,5 @@
 import Combine
+import ImageIO
 import XCTest
 @testable import Cotabby
 
@@ -42,7 +43,7 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(reloaded.record(withID: savedID)).saved)
     }
 
-    /// A record leaving the recent window stays (in `kept/`, without its screen capture) only when it
+    /// A record leaving the recent window stays (in `kept/`, with its screen capture) only when it
     /// knows what the user typed next, since only those can serve as evaluation examples.
     func test_recordsLeavingTheRecentWindowAreKeptOnlyWithWhatTheUserTypedNext() async throws {
         let store = CompletionLogStore(directory: directory)
@@ -55,17 +56,16 @@ final class CompletionLogTests: XCTestCase {
 
         let kept = try XCTUnwrap(store.record(withID: withReference))
         XCTAssertEqual(kept.folder, .kept)
-        XCTAssertNil(kept.screenshotFile)
         XCTAssertNil(store.record(withID: withoutReference))
         XCTAssertEqual(store.records.filter { $0.folder == .recent }.count, CompletionLogStore.recentLimit)
 
-        await store.flush()
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.appendingPathComponent("images").path), [],
-                       "the capture of a kept record is deleted")
         store.clearRecent()
         await store.flush()
         let reloaded = CompletionLogStore(directory: directory)
         XCTAssertEqual(reloaded.records.map(\.id), [withReference], "clearing recent records leaves kept ones")
+        let image = try XCTUnwrap(reloaded.imageURL(for: try XCTUnwrap(reloaded.records.first)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "a kept record keeps its screen capture")
+        XCTAssertEqual(image.pathExtension, "heic")
     }
 
     /// Among records equally far apart, an old one goes before a recent one: the gap it leaves is
@@ -88,6 +88,27 @@ final class CompletionLogTests: XCTestCase {
         let ageInDays = dates.map { now.timeIntervalSince($0) / 86400 }
         XCTAssertGreaterThan(ageInDays.filter { $0 <= 1 }.count, 20)
         XCTAssertGreaterThan(ageInDays.filter { $0 > 30 }.count, 10)
+    }
+
+    /// Captures are stored as HEIC no wider than 3200 pixels, small enough to keep a thousand.
+    func test_capturesAreStoredAsHEICAtMost3200PixelsWide() throws {
+        let stored = try XCTUnwrap(CompletionLogStore.imageData(try tinyImage(width: 4000, height: 20)))
+        XCTAssertEqual(stored.fileExtension, "heic")
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(stored.data as CFData, nil))
+        XCTAssertEqual(CGImageSourceCreateImageAtIndex(source, 0, nil)?.width, 3200)
+    }
+
+    /// Screen text is held steady while the user types, so the log stores the capture that text was
+    /// made from, not the newest one; a request may carry a shortened prefix of the text.
+    func test_captureMemoryFindsTheCaptureARequestsScreenTextCameFrom() throws {
+        let memory = ScreenCaptureMemory()
+        let image = try tinyImage()
+        let geometry = CompletionRecord.ScreenGeometry(focusBounds: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.1))
+        memory.remember(.init(fieldKey: "field", screenText: "older thread text", image: image, geometry: geometry))
+        memory.remember(.init(fieldKey: "field", screenText: "newer thread text", image: image, geometry: .init()))
+        XCTAssertEqual(memory.capture(for: "field", screenText: "older thread")?.geometry, geometry)
+        XCTAssertEqual(memory.capture(for: "field", screenText: "something else")?.screenText, "newer thread text")
+        XCTAssertNil(memory.capture(for: "other field", screenText: "older thread"))
     }
 
     func test_continuationWaitsForEnoughTextAndRejectsEditedText() {
@@ -172,9 +193,9 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertTrue(store.records.isEmpty)
     }
 
-    private func tinyImage() throws -> CGImage {
+    private func tinyImage(width: Int = 16, height: Int = 16) throws -> CGImage {
         let context = try XCTUnwrap(CGContext(
-            data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         return try XCTUnwrap(context.makeImage())

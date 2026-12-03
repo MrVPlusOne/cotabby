@@ -4,7 +4,7 @@ completions into benchmark corpora and an AI-judge sheet.
 
 The app records each completion (exact prompt, inputs, token probabilities, what was shown, what
 the user typed next) under ~/Library/Application Support/Cotabby Dev/CompletionLog: `recent/`
-holds the last 100, `kept/` up to 2,000 older ones that know what the user typed next (thinned so
+holds the last 100, `kept/` up to 1,000 older ones that know what the user typed next (thinned so
 older months keep fewer), and `saved/` the ones marked in the Recent Completions window or with
 ctrl-opt-B.
 

@@ -46,6 +46,14 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var visibleMilliseconds: Int?
     }
 
+    /// Where the focused field sat in the screen capture, in Vision's unit space (origin bottom-left),
+    /// so the screen text can be read and selected again from the stored image.
+    nonisolated struct ScreenGeometry: Codable, Equatable, Sendable {
+        var focusBounds: CGRect?
+        var composerBounds: CGRect?
+        var fieldBounds: CGRect?
+    }
+
     /// A rerun of the recorded prompt from the viewer, with other settings or an edited prompt.
     nonisolated struct Replay: Codable, Equatable, Identifiable, Sendable {
         var id = UUID().uuidString
@@ -78,11 +86,13 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
     var outcome = Outcome()
     /// File name of the screen capture in the log's `images` folder.
     var screenshotFile: String?
+    var screenGeometry: ScreenGeometry?
     /// Saved records are kept permanently, as a hand-picked evaluation set.
     var saved = false
     var savedAt: Date?
     /// When the record left the recent window and joined the automatically kept evaluation set;
-    /// nil while it is recent. Only records that know what the user typed next are kept.
+    /// nil while it is recent. Only records that know what the user typed next are kept, each
+    /// with its screen capture.
     var keptAt: Date?
     var comment = ""
     var replays: [Replay] = []
