@@ -3,13 +3,15 @@ import Foundation
 
 /// Pure selection policy between OCR and prompting. The screenshot generator supplies cleaned
 /// lines and the focused field's normalized bounds; this helper keeps nearby conversation/document
-/// text ahead of distant window chrome, then restores reading order. It owns no tasks or history.
+/// text ahead of distant window chrome, then orders what it keeps so the text nearest the field
+/// ends the excerpt (see `promptOrder`). It owns no tasks or history.
 nonisolated enum VisualContextExcerptSelector {
     /// A ranked OCR line exists only during selection; its index restores reading order.
     private struct Candidate {
         let index: Int
         let text: String
         let score: Double
+        let bounds: CGRect?
     }
 
     static func select(
@@ -42,24 +44,47 @@ nonisolated enum VisualContextExcerptSelector {
                 // rather than spending the entire budget on the top toolbar and oldest messages.
                 score = -Double(index)
             }
-            return Candidate(index: index, text: text, score: score)
+            return Candidate(index: index, text: text, score: score, bounds: line.boundingBox)
         }
         var remaining = maxCharacters
-        var selected: [(Int, String)] = []
+        var selected: [Candidate] = []
         for candidate in candidates.sorted(by: { $0.score == $1.score ? $0.index < $1.index : $0.score < $1.score }) {
             let index = candidate.index
             let text = candidate.text
             let separator = selected.isEmpty ? 0 : 1
             guard remaining > separator else { break }
             if text.count + separator <= remaining {
-                selected.append((index, text))
+                selected.append(candidate)
                 remaining -= text.count + separator
             } else if selected.isEmpty {
-                selected.append((index, String(text.prefix(remaining))))
+                selected.append(Candidate(index: index, text: String(text.prefix(remaining)), score: candidate.score,
+                                          bounds: candidate.bounds))
                 remaining = 0
             }
         }
-        return selected.sorted { $0.0 < $1.0 }.map(\.1).joined(separator: "\n")
+        return promptOrder(selected, focus: focusBounds).map(\.text).joined(separator: "\n")
+    }
+
+    /// The prompt is continued from its end, so the text nearest the field goes last. OCR reads the
+    /// window row by row across every column, which put a sidebar's last line after the message
+    /// right above the field. Lines outside the field's column come first in reading order, then
+    /// the column's lines below the field, then the lines above it from top down, ending with the
+    /// one just above the field. Without geometry the reading order stands.
+    private static func promptOrder(_ selected: [Candidate], focus: CGRect?) -> [Candidate] {
+        guard let focus else { return selected.sorted { $0.index < $1.index } }
+        func rank(_ candidate: Candidate) -> Int {
+            guard let bounds = candidate.bounds, bounds.maxX >= focus.minX, bounds.minX <= focus.maxX else { return 0 }
+            return bounds.midY < focus.midY ? 1 : 2
+        }
+        return selected.sorted { lhs, rhs in
+            let (left, right) = (rank(lhs), rank(rhs))
+            if left != right { return left < right }
+            // Vision's y grows upward, so reading order within the column is descending y.
+            if left > 0, let leftBounds = lhs.bounds, let rightBounds = rhs.bounds, leftBounds.midY != rightBounds.midY {
+                return leftBounds.midY > rightBounds.midY
+            }
+            return lhs.index < rhs.index
+        }
     }
 
     /// Whether an OCR line belongs to the composer: the caret line, the field below it, or the

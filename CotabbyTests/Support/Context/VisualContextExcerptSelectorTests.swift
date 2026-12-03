@@ -3,8 +3,9 @@ import XCTest
 
 /// Tests for OCR excerpt selection: the composer (caret line, field, chrome band) is dropped while
 /// content beneath it survives, lines near the focused field (same column first) win the
-/// character budget, geometry-free OCR favors the most recent lines, and survivors are returned in
-/// reading order with numbers and names intact.
+/// character budget, geometry-free OCR favors the most recent lines, and survivors are ordered so
+/// the field's column ends the excerpt (the text right above the field last), with numbers and
+/// names intact.
 final class VisualContextExcerptSelectorTests: XCTestCase {
     func test_preservesNamesDeadlinesAndAmountsAfterConfidenceFiltering() {
         let text = "Casey asks for 12 copies by September 25 for 450 dollars"
@@ -95,7 +96,7 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
         ]
         XCTAssertEqual(
             select(lines, budget: 4000),
-            "For 2027 Metallica has announced shows\nSidebar item below the caret"
+            "Sidebar item below the caret\nFor 2027 Metallica has announced shows"
         )
     }
 
@@ -132,7 +133,23 @@ final class VisualContextExcerptSelectorTests: XCTestCase {
                 composerBounds: CGRect(x: 0.4, y: 0.77, width: 0.4, height: 0.12),
                 maxCharacters: 4000
             ),
-            [lines[0], lines[2], lines[3]].map(\.text).joined(separator: "\n")
+            [lines[2], lines[3], lines[0]].map(\.text).joined(separator: "\n")
+        )
+    }
+
+    /// Measured in Slack and Takode: OCR reads row by row across the window, so a sidebar's lines
+    /// ended up after the message right above the field. The field's column now ends the excerpt.
+    func test_theTextRightAboveTheFieldEndsTheExcerpt() {
+        let lines = [
+            line("Thread title", x: 0.4, y: 0.6),
+            line("Sidebar channel list", x: 0, y: 0.55),
+            line("The message right above the field", x: 0.4, y: 0.3),
+            line("Right panel note", x: 0.85, y: 0.25)
+        ]
+        XCTAssertEqual(
+            select(lines, budget: 4000),
+            ["Sidebar channel list", "Right panel note", "Thread title", "The message right above the field"]
+                .joined(separator: "\n")
         )
     }
 

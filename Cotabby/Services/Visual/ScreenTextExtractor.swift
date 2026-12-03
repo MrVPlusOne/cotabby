@@ -256,6 +256,11 @@ struct ScreenTextExtractor: ScreenTextExtracting {
                 // downstream hygiene filters can only drop junk, not repair it.
                 request.recognitionLevel = .accurate
                 request.usesLanguageCorrection = true
+                let languages = OCRRecognitionLanguages.ordered(
+                    userLanguages: UserDefaults.standard.stringArray(forKey: "cotabbyResponseLanguages") ?? [],
+                    supported: (try? request.supportedRecognitionLanguages()) ?? []
+                )
+                if !languages.isEmpty { request.recognitionLanguages = languages }
                 request.minimumTextHeight = 0.008
 
                 try VNImageRequestHandler(cgImage: preparedImage, options: [:]).perform([request])
