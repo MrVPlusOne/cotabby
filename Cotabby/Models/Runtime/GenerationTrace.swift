@@ -12,15 +12,15 @@ nonisolated struct GenerationTrace: Codable, Equatable, Sendable {
     }
 
     var tokens: [Token] = []
-    /// The token the certainty stop declined, when that is why decoding ended.
+    /// The token the retired decode-time certainty stop declined, in older records.
     var rejected: Token?
     var stopReason = ""
     var promptTokens = 0
     var reusedPromptTokens = 0
     /// Why the prompt was read in full instead of reused from the cache, when it was.
     var rebuildReason: String?
+    /// The certainty cutoff in force when the suggestion was shown (see `SuggestionWindow`).
     var certaintyFloor = 0.0
-    var keepsFirstWord = false
 }
 
 /// Accumulates a `GenerationTrace` inside the decode loop. A disabled trace ignores every call, so
@@ -30,18 +30,11 @@ nonisolated struct DecodeTrace {
 
     init(enabled: Bool, options: LlamaGenerationOptions) {
         guard enabled else { return }
-        trace = GenerationTrace(
-            certaintyFloor: options.sequenceProbabilityFloor,
-            keepsFirstWord: options.keepsFirstWord
-        )
+        trace = GenerationTrace(certaintyFloor: options.sequenceProbabilityFloor)
     }
 
     mutating func accept(_ text: String, logprob: Float) {
         trace?.tokens.append(.init(text: text, probability: exp(Double(logprob))))
-    }
-
-    mutating func reject(_ text: String, logprob: Float) {
-        trace?.rejected = .init(text: text, probability: exp(Double(logprob)))
     }
 
     func finished(stopReason: String) -> GenerationTrace? {

@@ -36,25 +36,13 @@ final class LlamaSuggestionEngine {
     static let confidenceFloorOverrideKey = "cotabbyConfidenceFloorOverride"
     static let argmaxStopDisabledKey = "cotabbyArgmaxStopDisabled"
 
-    /// Shipped certainty stop (see `CertaintyStopPolicy`): a suggestion ends before the token that
-    /// would make the whole continuation less than this likely. On the phrase benchmark (Qwen3.5 4B,
-    /// 140 English sentences with screen text) it cut ghosts from 5.5 to 1.7 words and raised the
-    /// share that is right in full from 9% to 42%; 77% of positions still get a suggestion, and
-    /// next-word accuracy moved from 45.6% to 41.8%. 0.1 keeps more suggestions (94%) but only 30%
-    /// are right in full; 0.3 is right in full 49% of the time but shows at only 61% of positions.
+    /// Shipped certainty cutoff (see `SuggestionWindow`): the ghost ends before the word that would
+    /// make what it shows, counted from the caret, less than this likely; the first word always
+    /// shows. As a decode stop on the phrase benchmark (Qwen3.5 4B, 140 English sentences with
+    /// screen text) the same floor cut ghosts from 5.5 to 1.7 words and raised the share that is
+    /// right in full from 9% to 42%. Zero (the menu's Off) shows the whole token limit.
     static let defaultSequenceProbabilityFloor = 0.2
     static let sequenceProbabilityFloorOverrideKey = "cotabbySequenceProbabilityFloor"
-
-    /// Shipped first-word rule for the certainty stop (see `CertaintyStopPolicy.endingText`).
-    static let defaultKeepsFirstWord = true
-    static let keepsFirstWordOverrideKey = "cotabbyCertaintyKeepsFirstWord"
-
-    static func resolvedKeepsFirstWord(_ defaults: UserDefaults = .standard) -> Bool {
-        guard defaults.object(forKey: keepsFirstWordOverrideKey) != nil else {
-            return defaultKeepsFirstWord
-        }
-        return defaults.bool(forKey: keepsFirstWordOverrideKey)
-    }
 
     /// The completion log (menu: "Record completions", on by default) needs each generation's
     /// token trace; the per-token probabilities it reads cost two vocabulary passes per token.
@@ -256,6 +244,12 @@ final class LlamaSuggestionEngine {
                 spacingIsExact: true
             )
             result.trace = output.trace
+            result.tokens = output.tokens
+            // More may follow only when the shown text runs to where decoding stopped: a cut at a
+            // line break or a template marker ends the suggestion there.
+            result.reachedTokenLimit = output.reachedTokenLimit && rawSuggestion
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .hasSuffix(normalizedSuggestion.trimmingCharacters(in: .whitespacesAndNewlines))
             return result
         } catch is CancellationError {
             CotabbyLogger.suggestion.debug("Llama generation cancelled", metadata: baseMetadata)
@@ -312,8 +306,7 @@ final class LlamaSuggestionEngine {
     /// One shared mapping from a request to engine options so prewarm prefills decode under the
     /// exact sampling fingerprint the following generation will validate its KV reuse against.
     private static func makeGenerationOptions(for request: SuggestionRequest) -> LlamaGenerationOptions {
-        let certaintyFloor = resolvedSequenceProbabilityFloor()
-        return LlamaGenerationOptions(
+        LlamaGenerationOptions(
             maxPredictionTokens: request.maxPredictionTokens,
             temperature: request.temperature,
             topK: request.topK,
@@ -327,14 +320,8 @@ final class LlamaSuggestionEngine {
                 trailingText: request.context.trailingText
             ),
             confidenceFloor: resolvedConfidenceFloor(),
-            sequenceProbabilityFloor: certaintyFloor,
-            keepsFirstWord: resolvedKeepsFirstWord(),
+            sequenceProbabilityFloor: resolvedSequenceProbabilityFloor(),
             recordsTrace: resolvedRecordsCompletions(),
-            // The word-count minimum kept a sentence end from stopping a short ghost so lengths
-            // stayed even. With the certainty stop deciding length, a sentence end is where the
-            // suggestion should end, however short.
-            sentenceStopMinimumWords: certaintyFloor > 0 ? 0 : request.wordRange?.lowWords ?? 0,
-            sentenceStopMaximumWords: request.isMultiLineEnabled ? 0 : request.wordRange?.decodedWords ?? 0,
             stopAtArgmaxEOG: resolvedStopAtArgmaxEOG()
         )
     }

@@ -38,7 +38,7 @@ final class OnboardingTemplateWizardRulesTests: XCTestCase {
         XCTAssertEqual(resolved.modelToDownload, current)
         // Only the model is swapped; the template's behavior flags are untouched.
         XCTAssertEqual(resolved.engine, base.engine)
-        XCTAssertEqual(resolved.wordCountPreset, base.wordCountPreset)
+        XCTAssertEqual(resolved.suggestionTokenLimit, base.suggestionTokenLimit)
         XCTAssertEqual(resolved.enablesFastMode, base.enablesFastMode)
         XCTAssertEqual(resolved.enablesMultiLine, base.enablesMultiLine)
     }

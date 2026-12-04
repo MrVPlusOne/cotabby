@@ -31,8 +31,6 @@ final class PhrasePredictionEvalTests: XCTestCase {
             value: Double(environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] ?? "")
                 ?? LlamaSuggestionEngine.defaultSequenceProbabilityFloor
         )
-        replayArgumentDomain[LlamaSuggestionEngine.keepsFirstWordOverrideKey] = environment["COTABBY_PHRASE_KEEP_FIRST_WORD"]
-            .map { $0 == "1" } ?? LlamaSuggestionEngine.defaultKeepsFirstWord
         defaults.setVolatileDomain(replayArgumentDomain, forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(previousArgumentDomain, forName: UserDefaults.argumentDomain) }
         let corpusURL = try options.corpusURL ?? XCTUnwrap(Bundle(for: Self.self).url(forResource: "phrase-prediction-1337", withExtension: "json"))
@@ -55,7 +53,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         }
         let configuration = options.configuration
         let settings = CotabbyTestFixtures.settingsSnapshot(
-            selectedEngine: .llamaOpenSource, selectedWordCountPreset: options.wordCountPreset,
+            selectedEngine: .llamaOpenSource, suggestionTokenLimit: options.tokenLimit,
             isSurfaceContextEnabled: options.promptVariant != "content-only",
             userName: options.profile == "personalized" && options.promptVariant != "content-only" ? "Alex" : "",
             responseLanguages: options.profile == "personalized" && options.promptVariant != "content-only" ? ["English"] : [],
@@ -67,7 +65,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         })
         configurationRecord["promptVariant"] = options.promptVariant
         configurationRecord["profile"] = options.profile
-        configurationRecord["wordCountPreset"] = options.wordCountPreset.rawValue
+        configurationRecord["tokenLimit"] = String(options.tokenLimit)
         configurationRecord["settings"] = "single-line; surface metadata and prior draft fixed; synthetic OCR varies; no clipboard/custom rules; profile=\(options.profile); prompt=\(options.promptVariant)"
         configurationRecord["wordPolicy"] = "committed typo gate; unified first-word display; no local fallback in model-only accuracy replay"
         configurationRecord["os"] = ProcessInfo.processInfo.operatingSystemVersionString
@@ -75,7 +73,6 @@ final class PhrasePredictionEvalTests: XCTestCase {
         configurationRecord["confidenceFloor"] = String(LlamaSuggestionEngine.resolvedConfidenceFloor())
         configurationRecord["stopAtArgmaxEOG"] = String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG())
         configurationRecord["sequenceProbabilityFloor"] = String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor())
-        configurationRecord["keepsFirstWord"] = String(LlamaSuggestionEngine.resolvedKeepsFirstWord())
         configurationRecord["enginePreferenceSource"] = "test-process argument domain; product defaults"
         configurationRecord["selectionSplit"] = options.split
         configurationRecord["selectionSplitSeed"] = String(options.splitSeed)
@@ -139,8 +136,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         // verify their effective values without writing to the user's persisted preferences.
         guard configurationRecord["confidenceFloor"] == String(LlamaSuggestionEngine.resolvedConfidenceFloor()),
               configurationRecord["stopAtArgmaxEOG"] == String(LlamaSuggestionEngine.resolvedStopAtArgmaxEOG()),
-              configurationRecord["sequenceProbabilityFloor"] == String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor()),
-              configurationRecord["keepsFirstWord"] == String(LlamaSuggestionEngine.resolvedKeepsFirstWord()) else {
+              configurationRecord["sequenceProbabilityFloor"] == String(LlamaSuggestionEngine.resolvedSequenceProbabilityFloor()) else {
             throw Options.invalid("Generation preferences changed during replay; rerun with stable settings")
         }
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -162,13 +158,13 @@ final class PhrasePredictionEvalTests: XCTestCase {
         var environment = ["COTABBY_PHRASE_OUTPUT": "/tmp/cotabby-options-test"]
         let defaults = try Options(environment)
         XCTAssertEqual(defaults.configuration, LlamaEvalRuntime.configuration)
-        XCTAssertEqual(defaults.wordCountPreset, LlamaEvalRuntime.configuration.defaultWordCountPreset)
-        environment["COTABBY_PHRASE_WORD_COUNT"] = "4-7"
+        XCTAssertEqual(defaults.tokenLimit, LlamaEvalRuntime.configuration.defaultSuggestionTokenLimit)
+        environment["COTABBY_PHRASE_TOKEN_LIMIT"] = "10"
         environment["COTABBY_PHRASE_PROFILE"] = "personalized"
         environment["COTABBY_PHRASE_PROMPT_VARIANT"] = "compact-surface"
-        XCTAssertEqual(try Options(environment).wordCountPreset, .fourToSeven)
+        XCTAssertEqual(try Options(environment).tokenLimit, 10)
         var badLength = environment
-        badLength["COTABBY_PHRASE_WORD_COUNT"] = "100"
+        badLength["COTABBY_PHRASE_TOKEN_LIMIT"] = "100"
         XCTAssertThrowsError(try Options(badLength))
         environment.merge([
             "COTABBY_PHRASE_SPLIT": "screen", "COTABBY_PHRASE_CATEGORY": "science",
@@ -274,7 +270,15 @@ final class PhrasePredictionEvalTests: XCTestCase {
             let shown: String?
             let suppression: String?
             switch decision {
-            case let .show(text, _): shown = text; suppression = nil
+            case let .show(text, wordOnly):
+                // What the ghost shows of it, as a live suggestion would (`SuggestionWindow`).
+                let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit,
+                                              certaintyFloor: LlamaSuggestionEngine.resolvedSequenceProbabilityFloor())
+                shown = wordOnly || text != result.text ? text : SuggestionWindow.visibleText(
+                    in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: result.tokens),
+                    length: length, isOpen: result.reachedTokenLimit
+                )
+                suppression = nil
             case .wait: shown = nil; suppression = "normalizer"
             case .suppress: shown = nil; suppression = "seam-guard"
             }
@@ -307,7 +311,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
     private struct Options {
         let corpusURL: URL?
         let promptVariant: String
-        let wordCountPreset: SuggestionWordCountPreset
+        let tokenLimit: Int
         let profile: String
         let mode: PhrasePredictionScorer.Mode
         let contextMode: PhrasePredictionScorer.ContextMode
@@ -360,11 +364,11 @@ final class PhrasePredictionEvalTests: XCTestCase {
             }
             screenPerCategory = screenCount
             configuration = try Self.samplingConfiguration(environment)
-            guard let preset = SuggestionWordCountPreset(rawValue:
-                environment["COTABBY_PHRASE_WORD_COUNT"] ?? configuration.defaultWordCountPreset.rawValue) else {
-                throw Self.invalid("Unknown word-count preset")
+            guard let tokenLimit = Int(environment["COTABBY_PHRASE_TOKEN_LIMIT"] ?? String(configuration.defaultSuggestionTokenLimit)),
+                  SuggestionLength.tokenLimits.contains(tokenLimit) else {
+                throw Self.invalid("Token limit must be between 1 and 32")
             }
-            wordCountPreset = preset
+            self.tokenLimit = tokenLimit
             category = environment["COTABBY_PHRASE_CATEGORY"]
             phraseID = environment["COTABBY_PHRASE_ID"]
             if let raw = environment["COTABBY_PHRASE_LIMIT"] {
@@ -451,7 +455,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
                 maxPrefixWordsFoundationModel: defaults.maxPrefixWordsFoundationModel,
                 maxPrefixCharactersFoundationModel: defaults.maxPrefixCharactersFoundationModel,
                 maxSuffixCharacters: defaults.maxSuffixCharacters, llamaPromptTokenBudget: defaults.llamaPromptTokenBudget,
-                defaultUserName: defaults.defaultUserName, defaultWordCountPreset: defaults.defaultWordCountPreset,
+                defaultUserName: defaults.defaultUserName, defaultSuggestionTokenLimit: defaults.defaultSuggestionTokenLimit,
                 focusPollIntervalMilliseconds: defaults.focusPollIntervalMilliseconds
             )
         }

@@ -22,6 +22,13 @@ struct SuggestionResult: Equatable, Sendable {
     /// Token-level record of the generation for the completion log (llama engine only, and only
     /// while recording is on).
     var trace: GenerationTrace?
+    /// The generated tokens with their probabilities (llama engine only), for the ghost's token
+    /// count and certainty cutoff (see `SuggestionWindow`). Other engines leave it empty and their
+    /// text is counted by estimate.
+    var tokens: [GenerationTrace.Token] = []
+    /// True when decoding ran to its token budget, so the text may stop mid-word and more could
+    /// follow (`ActiveSuggestionSession.isOpen`).
+    var reachedTokenLimit = false
 
     // This immutable Sendable value is also constructed by pure candidate-reconciliation rules.
     // Construction needs no UI actor; engine delivery and presentation remain main-actor owned.

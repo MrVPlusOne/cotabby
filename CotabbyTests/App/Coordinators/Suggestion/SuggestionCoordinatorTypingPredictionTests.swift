@@ -39,7 +39,8 @@ final class SuggestionCoordinatorTypingPredictionTests: SuggestionCoordinatorRig
         publish("I'll send y", in: rig)
         engine.emit("you the report")
         engine.finish("you the report")
-        await waitUntil { rig.interactionState.activeSession != nil }
+        // The partial's first word may show first; the final result then shows the whole window.
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "ou the report" }
         XCTAssertEqual(rig.coordinator.currentWorkID, workID)
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "ou the report")
         XCTAssertEqual(engine.requests.count, 1)

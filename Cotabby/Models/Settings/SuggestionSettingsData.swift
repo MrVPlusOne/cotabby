@@ -37,17 +37,13 @@ struct SuggestionEngineSettings: Equatable {
 
 /// Completion length, timing, streaming, and acceptance behavior.
 struct SuggestionCompletionSettings: Equatable {
-    var selectedWordCountPreset: SuggestionWordCountPreset
-    var isUsingCustomWordCountRange: Bool
-    var customWordCountLowWords: Int
-    var customWordCountHighWords: Int
+    /// How many tokens of a suggestion the ghost may show (see `SuggestionLength`).
+    var suggestionTokenLimit: Int
     var debounceMilliseconds: Int
     var focusPollIntervalMilliseconds: Int
     var isMultiLineEnabled: Bool
     /// Controls when new generation may start; a visible suggestion still follows matching typing.
     var suggestWithinWords: Bool
-    /// Limits the visible preview, while the session retains following words for subsequent typing.
-    var showFollowingWords: Bool
     var addSpaceAfterAccept: Bool
     var streamSuggestionsWhileGenerating: Bool
     /// Keeps an on-device request alive through matching typing, independently of partial display.
@@ -185,13 +181,7 @@ extension SuggestionSettingsData {
 
     var pluggedInEndpointModelName: String { engine.pluggedInEndpointModelName }
 
-    var selectedWordCountPreset: SuggestionWordCountPreset { completion.selectedWordCountPreset }
-
-    var isUsingCustomWordCountRange: Bool { completion.isUsingCustomWordCountRange }
-
-    var customWordCountLowWords: Int { completion.customWordCountLowWords }
-
-    var customWordCountHighWords: Int { completion.customWordCountHighWords }
+    var suggestionTokenLimit: Int { completion.suggestionTokenLimit }
 
     var debounceMilliseconds: Int { completion.debounceMilliseconds }
 
@@ -200,8 +190,6 @@ extension SuggestionSettingsData {
     var isMultiLineEnabled: Bool { completion.isMultiLineEnabled }
 
     var suggestWithinWords: Bool { completion.suggestWithinWords }
-
-    var showFollowingWords: Bool { completion.showFollowingWords }
 
     var addSpaceAfterAccept: Bool { completion.addSpaceAfterAccept }
 

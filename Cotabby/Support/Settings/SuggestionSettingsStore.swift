@@ -132,18 +132,12 @@ struct SuggestionSettingsStore {
     private static let openAICompatibleBaseURLDefaultsKey = "cotabbyOpenAICompatibleBaseURL"
     private static let openAICompatibleModelNameDefaultsKey = "cotabbyOpenAICompatibleModelName"
     private static let openAICompatibleAPIModeDefaultsKey = "cotabbyOpenAICompatibleAPIMode"
-    private static let selectedWordCountPresetDefaultsKey = "cotabbySelectedWordCountPreset"
-    private static let usingCustomWordCountRangeDefaultsKey = "cotabbyUsingCustomWordCountRange"
-    private static let customWordCountLowWordsDefaultsKey = "cotabbyCustomWordCountLowWords"
-    private static let customWordCountHighWordsDefaultsKey = "cotabbyCustomWordCountHighWords"
-    /// First-launch defaults for the custom-range fields when the user has never opened the editor.
-    /// Sized around the everyday preset so flipping Custom on is immediately usable rather than
-    /// landing on an arbitrary 1-1 range.
-    static let defaultCustomWordCountLowWords: Int = 5
-    static let defaultCustomWordCountHighWords: Int = 15
-    /// Pre-#475 raw value for the shortest length tier. Kept here only so the read path can
-    /// rewrite it to `.fourToSeven` on launch; never re-emitted to UserDefaults.
-    private static let legacyShortPresetRawValue = "3-7"
+    private static let suggestionTokenLimitDefaultsKey = "cotabbySuggestionTokenLimit"
+    /// The retired word-count length settings, read only to carry a saved choice over to the token
+    /// limit (see `legacySuggestionTokenLimit`).
+    private static let legacyWordCountPresetDefaultsKey = "cotabbySelectedWordCountPreset"
+    private static let legacyCustomRangeOnDefaultsKey = "cotabbyUsingCustomWordCountRange"
+    private static let legacyCustomHighWordsDefaultsKey = "cotabbyCustomWordCountHighWords"
     private static let surfaceContextEnabledDefaultsKey = "cotabbySurfaceContextEnabled"
     private static let fastModeEnabledDefaultsKey = "cotabbyFastModeEnabled"
     private static let suppressCompletionsOnTypoDefaultsKey = "cotabbySuppressCompletionsOnTypo"
@@ -167,7 +161,6 @@ struct SuggestionSettingsStore {
     private static let focusPollIntervalMillisecondsDefaultsKey = "cotabbyFocusPollIntervalMilliseconds"
     private static let multiLineEnabledDefaultsKey = "cotabbyMultiLineEnabled"
     private static let suggestWithinWordsDefaultsKey = "cotabbySuggestWithinWords"
-    private static let showFollowingWordsDefaultsKey = "cotabbyShowFollowingWords"
     private static let emojiPickerEnabledDefaultsKey = "cotabbyEmojiPickerEnabled"
     private static let macroExpansionEnabledDefaultsKey = "cotabbyMacroExpansionEnabled"
     private static let preferredEmojiSkinToneDefaultsKey = "cotabbyPreferredEmojiSkinTone"
@@ -232,10 +225,10 @@ struct SuggestionSettingsStore {
         openAICompatibleBaseURLDefaultsKey,
         openAICompatibleModelNameDefaultsKey,
         openAICompatibleAPIModeDefaultsKey,
-        selectedWordCountPresetDefaultsKey,
-        usingCustomWordCountRangeDefaultsKey,
-        customWordCountLowWordsDefaultsKey,
-        customWordCountHighWordsDefaultsKey,
+        suggestionTokenLimitDefaultsKey,
+        legacyWordCountPresetDefaultsKey,
+        legacyCustomRangeOnDefaultsKey,
+        legacyCustomHighWordsDefaultsKey,
         surfaceContextEnabledDefaultsKey,
         fastModeEnabledDefaultsKey,
         suppressCompletionsOnTypoDefaultsKey,
@@ -255,7 +248,6 @@ struct SuggestionSettingsStore {
         focusPollIntervalMillisecondsDefaultsKey,
         multiLineEnabledDefaultsKey,
         suggestWithinWordsDefaultsKey,
-        showFollowingWordsDefaultsKey,
         emojiPickerEnabledDefaultsKey,
         macroExpansionEnabledDefaultsKey,
         preferredEmojiSkinToneDefaultsKey,
@@ -346,24 +338,10 @@ struct SuggestionSettingsStore {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedOpenAICompatibleAPIMode =
             rawValue(forKey: Self.openAICompatibleAPIModeDefaultsKey, default: OpenAICompatibleAPIMode.chatCompletions)
-        let resolvedWordCountPreset: SuggestionWordCountPreset = {
-            let storedRaw = userDefaults.string(forKey: Self.selectedWordCountPresetDefaultsKey)
-            // Migrate the retired "3-7" raw value to its replacement "4-7" so users who picked
-            // the short preset don't silently jump to the default after #475 split the short
-            // tier into 2-4 and 4-7.
-            if storedRaw == Self.legacyShortPresetRawValue {
-                return .fourToSeven
-            }
-            return storedRaw.flatMap(SuggestionWordCountPreset.init(rawValue:))
-                ?? configuration.defaultWordCountPreset
-        }()
-        let resolvedUsingCustomWordCountRange = bool(forKey: Self.usingCustomWordCountRangeDefaultsKey, default: false)
-        let resolvedCustomRange: SuggestionWordRange = SuggestionWordRange.clamped(
-            low: userDefaults.object(forKey: Self.customWordCountLowWordsDefaultsKey) as? Int
-                ?? Self.defaultCustomWordCountLowWords,
-            high: userDefaults.object(forKey: Self.customWordCountHighWordsDefaultsKey) as? Int
-                ?? Self.defaultCustomWordCountHighWords
-        )
+        let resolvedSuggestionTokenLimit = SuggestionLength(
+            tokenLimit: userDefaults.object(forKey: Self.suggestionTokenLimitDefaultsKey) as? Int
+                ?? legacySuggestionTokenLimit() ?? configuration.defaultSuggestionTokenLimit
+        ).tokenLimit
         // Defaults to true: knowing the app/window/domain is the difference between on-topic and
         // generic suggestions, the data never leaves the device, and the capture is one cached
         // Accessibility read per field. Users who want fully context-free prompts can switch it off.
@@ -446,8 +424,6 @@ struct SuggestionSettingsStore {
         // Preserve word-completion behavior for existing installs while allowing users to wait
         // until a word boundary before a new suggestion is generated.
         let resolvedSuggestWithinWords = bool(forKey: Self.suggestWithinWordsDefaultsKey, default: true)
-        // Existing installs keep the phrase preview; users can choose a quieter word-at-a-time view.
-        let resolvedShowFollowingWords = bool(forKey: Self.showFollowingWordsDefaultsKey, default: true)
         let resolvedEmojiPickerEnabled = bool(forKey: Self.emojiPickerEnabledDefaultsKey, default: true)
         let resolvedMacroExpansionEnabled = bool(forKey: Self.macroExpansionEnabledDefaultsKey, default: true)
         let resolvedPreferredEmojiSkinTone = rawValue(forKey: Self.preferredEmojiSkinToneDefaultsKey, default: EmojiSkinTone.neutral)
@@ -557,15 +533,11 @@ struct SuggestionSettingsStore {
                 keepsFallbackModelLoaded: resolvedKeepsFallbackModelLoaded
             ),
             completion: SuggestionCompletionSettings(
-                selectedWordCountPreset: resolvedWordCountPreset,
-                isUsingCustomWordCountRange: resolvedUsingCustomWordCountRange,
-                customWordCountLowWords: resolvedCustomRange.lowWords,
-                customWordCountHighWords: resolvedCustomRange.highWords,
+                suggestionTokenLimit: resolvedSuggestionTokenLimit,
                 debounceMilliseconds: resolvedDebounceMilliseconds,
                 focusPollIntervalMilliseconds: resolvedFocusPollIntervalMilliseconds,
                 isMultiLineEnabled: resolvedMultiLineEnabled,
                 suggestWithinWords: resolvedSuggestWithinWords,
-                showFollowingWords: resolvedShowFollowingWords,
                 addSpaceAfterAccept: resolvedAddSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: resolvedStreamSuggestionsWhileGenerating,
                 predictAheadWhileTyping: resolvedPredictAheadWhileTyping,
@@ -652,9 +624,7 @@ struct SuggestionSettingsStore {
         saveOpenAICompatibleBaseURL(data.openAICompatibleBaseURL)
         saveOpenAICompatibleModelName(data.openAICompatibleModelName)
         saveOpenAICompatibleAPIMode(data.openAICompatibleAPIMode)
-        saveSelectedWordCountPreset(data.selectedWordCountPreset)
-        saveUsingCustomWordCountRange(data.isUsingCustomWordCountRange)
-        saveCustomWordCountRange(low: data.customWordCountLowWords, high: data.customWordCountHighWords)
+        saveSuggestionTokenLimit(data.suggestionTokenLimit)
         saveSurfaceContextEnabled(data.isSurfaceContextEnabled)
         saveFastModeEnabled(data.isFastModeEnabled)
         saveSuppressCompletionsOnTypo(data.suppressCompletionsOnTypo)
@@ -674,7 +644,6 @@ struct SuggestionSettingsStore {
         saveFocusPollIntervalMilliseconds(data.focusPollIntervalMilliseconds)
         saveMultiLineEnabled(data.isMultiLineEnabled)
         saveSuggestWithinWords(data.suggestWithinWords)
-        saveShowFollowingWords(data.showFollowingWords)
         saveEmojiPickerEnabled(data.isEmojiPickerEnabled)
         saveMacroExpansionEnabled(data.isMacroExpansionEnabled)
         savePreferredEmojiSkinTone(data.preferredEmojiSkinTone)
@@ -903,18 +872,20 @@ struct SuggestionSettingsStore {
         userDefaults.set(modelName, forKey: Self.pluggedInEndpointModelNameDefaultsKey)
     }
 
-    func saveSelectedWordCountPreset(_ preset: SuggestionWordCountPreset) {
-        userDefaults.set(preset.rawValue, forKey: Self.selectedWordCountPresetDefaultsKey)
+    func saveSuggestionTokenLimit(_ tokenLimit: Int) {
+        userDefaults.set(SuggestionLength(tokenLimit: tokenLimit).tokenLimit, forKey: Self.suggestionTokenLimitDefaultsKey)
     }
 
-    func saveUsingCustomWordCountRange(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.usingCustomWordCountRangeDefaultsKey)
-    }
-
-    func saveCustomWordCountRange(low: Int, high: Int) {
-        let normalized = SuggestionWordRange.clamped(low: low, high: high)
-        userDefaults.set(normalized.lowWords, forKey: Self.customWordCountLowWordsDefaultsKey)
-        userDefaults.set(normalized.highWords, forKey: Self.customWordCountHighWordsDefaultsKey)
+    /// A length saved by the retired word-count settings, as a token limit: a custom range's upper
+    /// bound at about four tokens per three words, or the preset's equivalent. Nil when neither was
+    /// saved.
+    private func legacySuggestionTokenLimit() -> Int? {
+        if bool(forKey: Self.legacyCustomRangeOnDefaultsKey, default: false),
+           let highWords = userDefaults.object(forKey: Self.legacyCustomHighWordsDefaultsKey) as? Int {
+            return highWords * 4 / 3
+        }
+        return userDefaults.string(forKey: Self.legacyWordCountPresetDefaultsKey)
+            .flatMap { SuggestionLength.presetTokenLimits[$0] }
     }
 
     func saveSurfaceContextEnabled(_ enabled: Bool) {
@@ -998,10 +969,6 @@ struct SuggestionSettingsStore {
 
     func saveSuggestWithinWords(_ enabled: Bool) {
         userDefaults.set(enabled, forKey: Self.suggestWithinWordsDefaultsKey)
-    }
-
-    func saveShowFollowingWords(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.showFollowingWordsDefaultsKey)
     }
 
     func saveEmojiPickerEnabled(_ enabled: Bool) {

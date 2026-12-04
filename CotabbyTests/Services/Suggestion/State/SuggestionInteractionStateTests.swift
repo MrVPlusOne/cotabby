@@ -257,7 +257,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
             let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello")
             _ = state.startSession(
                 fullText: " world again.",
-                showFollowingWords: false,
+                length: SuggestionLength(tokenLimit: 1),
                 liveContext: FocusedInputContext(snapshot: snapshot, generation: 1),
                 latency: 0
             )
@@ -309,7 +309,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         let state = makeState()
         let snapshot = CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello")
         let session = state.startSession(
-            fullText: " world", showFollowingWords: false,
+            fullText: " world", length: SuggestionLength(tokenLimit: 1),
             liveContext: FocusedInputContext(snapshot: snapshot, generation: 1), latency: 0
         )
         let typed = try XCTUnwrap(state.advanceIfTypedCharactersMatch(" w", expectedSession: session))

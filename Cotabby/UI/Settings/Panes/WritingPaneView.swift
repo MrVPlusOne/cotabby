@@ -10,39 +10,26 @@ struct WritingPaneView: View {
     var body: some View {
         SettingsPaneScaffold {
             Section("Length") {
-                Picker(selection: lengthChoiceBinding) {
-                    ForEach(SuggestionWordCountPreset.allCases) { preset in
-                        Text(preset.displayLabel).tag(SuggestionLengthChoice.preset(preset))
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        TextField("", value: tokenLimitBinding, format: .number)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 56)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("Suggestion length in tokens")
+                        Stepper("", value: tokenLimitBinding, in: SuggestionLength.tokenLimits)
+                            .labelsHidden()
+                            .accessibilityLabel("Suggestion length in tokens")
                     }
-                    Text("Custom range…").tag(SuggestionLengthChoice.custom)
                 } label: {
                     SettingsRowLabel(
-                        title: "Length",
-                        description: "How many words Cotabby aims for per suggestion. Shorter is snappier; " +
-                            "longer covers more thoughts but takes longer to generate.",
+                        title: "Length (tokens)",
+                        description: "Show the whole words that fit in this many tokens, always at least one. " +
+                            "About four tokens make three English words. Accepting a word shows the next one.",
                         systemImage: "ruler"
                     )
                 }
                 .settingsItem(.length)
-
-                // Min and Max are editable while Custom is active: type a value or nudge it with the
-                // arrows. Both rows commit through `setCustomWordCountRange`, which clamps to
-                // [minimumWord, maximumWord] and keeps Max >= Min, so neither a typed nor a stepped
-                // value can leave the sensible range. Stacked as their own rows so each reads as one
-                // editable field. Shown only in Custom so the curated picker stays the common path.
-                if suggestionSettings.isUsingCustomWordCountRange {
-                    LabeledContent("Minimum") {
-                        wordCountField(value: customLowBinding, label: "Minimum word count")
-                    }
-                    LabeledContent("Maximum") {
-                        wordCountField(value: customHighBinding, label: "Maximum word count")
-                    }
-                    Text("Token budget scales by your selected language. Multiple languages or a " +
-                        "language Cotabby doesn't recognize use the English ratio.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
 
             // What an accept inserts beyond the bare word. These shape the written output, so they sit
@@ -153,56 +140,9 @@ struct WritingPaneView: View {
         }
     }
 
-    private var lengthChoiceBinding: Binding<SuggestionLengthChoice> {
-        suggestionSettings.binding(\.lengthChoice) { $0.selectLengthChoice($1) }
-    }
-
-    /// A compact "type or step" control: a right-aligned numeric field paired with up/down arrows,
-    /// both bound to the same clamping binding so a typed value and a stepped value land on the same
-    /// sensible range. Factored out so the Min and Max rows stay identical. The field uses the
-    /// `.number` format so it only commits a parsed integer on Return / focus loss, where the binding
-    /// clamps it — intermediate keystrokes never fight the clamp. `label` is the spoken VoiceOver
-    /// name: `LabeledContent`'s visible title is not applied to the controls themselves, so the field
-    /// and stepper carry it explicitly (otherwise VoiceOver announces them unnamed).
-    @ViewBuilder
-    private func wordCountField(value: Binding<Int>, label: String) -> some View {
-        HStack(spacing: 8) {
-            TextField("", value: value, format: .number)
-                .multilineTextAlignment(.trailing)
-                .frame(width: 56)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(label)
-            Stepper(
-                "",
-                value: value,
-                in: SuggestionWordRange.minimumWord...SuggestionWordRange.maximumWord
-            )
-            .labelsHidden()
-            .accessibilityLabel(label)
-        }
-    }
-
-    private var customLowBinding: Binding<Int> {
-        Binding(
-            get: { suggestionSettings.customWordCountLowWords },
-            set: { newLow in
-                suggestionSettings.setCustomWordCountRange(
-                    low: newLow,
-                    high: suggestionSettings.customWordCountHighWords
-                )
-            }
-        )
-    }
-
-    private var customHighBinding: Binding<Int> {
-        Binding(
-            get: { suggestionSettings.customWordCountHighWords },
-            set: { newHigh in
-                suggestionSettings.setCustomWordCountRange(
-                    low: suggestionSettings.customWordCountLowWords,
-                    high: newHigh
-                )
-            }
-        )
+    /// The field commits a parsed integer on Return or focus loss, and the setter clamps it, so a
+    /// typed and a stepped value land in the same range.
+    private var tokenLimitBinding: Binding<Int> {
+        suggestionSettings.binding(\.suggestionTokenLimit) { $0.setSuggestionTokenLimit($1) }
     }
 }

@@ -311,74 +311,67 @@ extension SuggestionCoordinator {
         )
     }
 
-    /// Longest remaining ghost text that still counts as "about to run out", in characters.
-    /// A short word plus its space: past this the user has enough ahead of them that the
-    /// continuation can wait for the ordinary cycle.
-    static let continuationPrefetchRemainingCharacters = 9
-
-    /// Generates the suggestion that comes AFTER the visible one and files it in the anchor cache,
-    /// so typing through the last word lands on a ready suggestion instead of a blank gap.
-    ///
-    /// Why the cache rather than the session: the result arrives while the user is still typing
-    /// through the visible ghost, and anything that touched the session or the overlay then would
-    /// either replace text the user is mid-way through or be dropped as stale (which hides the
-    /// ghost). Writing only to `suggestionAnchorCache` cannot disturb what is on screen; when the
-    /// type-through exhausts the suggestion, the regeneration that follows finds this entry through
-    /// `restoreSuggestionFromAnchorCache` and shows it with no model round-trip at all.
-    ///
-    /// This matters most at short word-count presets: a 2-4 word suggestion is typed through in a
-    /// second or two, and the gap that followed it was most of the time the ghost was absent.
+    /// Decodes the text that follows an open buffer before accepts run it dry, and appends it to
+    /// the session, so the ghost keeps its length as words are accepted or typed through. The
+    /// prompt is the field's text once the whole buffer is typed, with the same screen text, so the
+    /// appended words continue the buffer exactly and the prompt cache still holds most of it.
+    /// Appending never changes a word already shown (`ActiveSuggestionSession.extendingPrediction`);
+    /// only typing that leaves the suggestion retires it, and with it this refill.
     ///
     /// Deliberately outside `workController`: this generation must not become "the current work",
-    /// or it would retire the in-flight cycle and its own result would be judged as the visible
-    /// suggestion. It is fire-and-forget, and a stale answer is simply a cache entry the live text
-    /// never matches.
-    func prefetchContinuation(after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
-        guard !userDefaults.bool(forKey: Self.continuationPrefetchDisabledDefaultsKey) else { return }
-        guard !hasPrefetchedContinuation, case .continuation = session.kind else { return }
-        let remaining = session.remainingText
-        guard !remaining.isEmpty, remaining.count <= Self.continuationPrefetchRemainingCharacters else { return }
-        // The field once the ghost is typed through, from the session's own text: not the live
-        // snapshot plus the remaining tail. The typed-through advance runs on the keystroke, before
-        // the host publishes it, so the snapshot can still lack the characters just typed, and the
-        // model was prompted with "The budget" + "is $100," read as "The budgetis $100," (and
-        // "the pilot " + "s $250,00" as "pilot s", 2026-09-11).
+    /// or it would retire the in-flight cycle and its own result would be judged as a new
+    /// suggestion. `clearSuggestion` cancels it, which frees the engine for the next request.
+    func refillIfRunningLow(_ session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
+        guard refillTask == nil, session.isOpen, let length = session.length, case .continuation = session.kind,
+              session.tokensBeyondVisibleText < length.tokenLimit,
+              !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
         let optimistic = SpeculativeAcceptanceContext.optimisticSnapshot(
             after: rawContext, precedingText: session.precedingTextOnceTypedThrough
         )
-        guard SuggestionRequestFactory.shouldGenerateSuggestion(
-            for: optimistic.precedingText, trailingText: optimistic.trailingText
-        ) else { return }
-        hasPrefetchedContinuation = true
-
         let context = interactionState.materializeContext(from: optimistic)
-        let identityKey = context.focusedInputIdentityKey
-        let precedingText = context.precedingText
-        let request = buildRequest(
-            for: context, visualContextSummary: screenExcerpt(for: context)
-        ).request
+        let request = buildRequest(for: context, visualContextSummary: screenExcerpt(for: context)).request
         let suggestionEngine = suggestionEngine
-        Task { @MainActor [weak self] in
+        refillTask = Task { @MainActor [weak self] in
             let result = try? await suggestionEngine.generateSuggestion(for: request)
-            guard let self, let result, !result.text.isEmpty else { return }
-            // Space-corrected against the text this continuation will follow, so the cached entry
-            // is already right when it is restored (see `GhostSpaceBoundary`).
-            let text = GhostSpaceBoundary.liveAdjusted(
-                result.text,
-                precedingText: precedingText,
-                requestPrecedingText: result.spacingIsExact ? request.context.precedingText : nil
-            )
-            self.suggestionAnchorCache.record(identityKey: identityKey, precedingText: precedingText, fullText: text)
-            CotabbyLogger.suggestion.debug(
-                "Prefetched the continuation of the visible suggestion",
-                metadata: [
-                    "stage": .string("continuation-prefetch"),
-                    "request_id": .string(request.requestID),
-                    "after": .string(String(remaining.suffix(12))),
-                    "cached": .string(String(text.prefix(28)))
-                ]
-            )
+            guard let self, !Task.isCancelled else { return }
+            self.refillTask = nil
+            if let result { self.appendRefill(result, after: session, request: request) }
         }
+    }
+
+    private func appendRefill(_ result: SuggestionResult, after session: ActiveSuggestionSession, request: SuggestionRequest) {
+        let precedingText = request.context.precedingText
+        let text = GhostSpaceBoundary.liveAdjusted(
+            result.text, precedingText: precedingText, requestPrecedingText: result.spacingIsExact ? precedingText : nil
+        )
+        let shownBefore = interactionState.activeSession?.remainingText
+        // An empty refill means the model ends here: close the buffer so its last word shows and no
+        // further refill is asked for.
+        guard let extended = interactionState.appendRefill(
+            text, tokens: SuggestionToken.spans(for: text, from: result.tokens),
+            isOpen: result.reachedTokenLimit && !text.isEmpty, to: session
+        ) else { return }
+        CotabbyLogger.suggestion.debug(
+            "Refilled the suggestion buffer",
+            metadata: [
+                "stage": .string("refill"),
+                "request_id": .string(request.requestID),
+                "appended": .string(String(text.prefix(40))),
+                "open": .stringConvertible(extended.isOpen)
+            ]
+        )
+        if extended.remainingText != shownBefore {
+            state = .ready
+            reconcileActiveSession(with: focusModel.snapshot)
+        }
+        if let rawContext = focusModel.snapshot.context {
+            refillIfRunningLow(extended, rawContext: rawContext)
+        }
+    }
+
+    func cancelRefill() {
+        refillTask?.cancel()
+        refillTask = nil
     }
 
     /// Runs the engine generation for `request` as the replaceable work for `workID`, applying the
@@ -395,26 +388,20 @@ extension SuggestionCoordinator {
         if case .hidden = overlayController.state, let live = focusModel.snapshot.context {
             statusIndicator?.show(.thinking, in: live)
         }
-        // Presentation remains opt-in, but on-device lookahead needs partials internally to know
-        // whether a newly typed character still agrees with the request already being decoded.
-        // "Next word" presents its first word as soon as it is complete, while the words after it
-        // are still being decoded (see `applyStreamedPartial`).
-        let shouldStreamPartials = settingsSnapshot.streamSuggestionsWhileGenerating
-            || settingsSnapshot.effectiveWordRange.showsOneWordAtATime
-        let shouldCollectPartials = shouldStreamPartials || typingPrediction != nil
+        // Partials come with animated streaming, or with on-device lookahead, which uses them to know
+        // whether a newly typed character still agrees with the request being decoded. Either way
+        // the first word shows as soon as it is complete, while the words after it are still being
+        // decoded (see `applyStreamedPartial`); the final result then shows the whole window.
+        let collectsPartials = settingsSnapshot.streamSuggestionsWhileGenerating || typingPrediction != nil
         workController.replaceGenerationWork(for: workID) { [weak self] in
             guard let self else {
                 return
             }
 
             do {
-                let onPartial: (@MainActor (SuggestionResult) -> Void)?
-                if shouldCollectPartials {
-                    onPartial = { [weak self] partial in
-                        self?.receiveTypingPartial(partial, workID: workID, showPartials: shouldStreamPartials)
-                    }
-                } else {
-                    onPartial = nil
+                var onPartial: (@MainActor (SuggestionResult) -> Void)?
+                if collectsPartials {
+                    onPartial = { [weak self] partial in self?.receiveTypingPartial(partial, workID: workID) }
                 }
                 let result = try await suggestionEngine.generateSuggestion(
                     for: request,
@@ -599,8 +586,8 @@ extension SuggestionCoordinator {
         }
         let buffered = bufferedCompletionText(spacedText, visibleText: text, context: liveContext, isFinal: false)
         let candidate = ActiveSuggestionSession(baseContext: liveContext, fullText: buffered,
-            initialVisibleCharacterCount: wordOnly ? text.count : nil,
-            showFollowingWords: settingsSnapshot.presentsFollowingWords, latency: partial.latency)
+            initialVisibleCharacterCount: wordOnly ? text.count : nil, length: partialLength,
+            isOpen: !settingsSnapshot.streamSuggestionsWhileGenerating, latency: partial.latency)
         let visible = candidate.remainingText
         let growsBuffer = interactionState.activeSession.map {
             $0.remainingText == visible && buffered.count > $0.fullText.count && buffered.hasPrefix($0.fullText)
@@ -1077,14 +1064,16 @@ extension SuggestionCoordinator {
         // One shown event per suggestion: this is the only place a fresh generation becomes
         // visible (re-presentations after partial accepts reuse the same session).
         qualityMetricsStore.recordShown(recoveringSuppression: result.suppressionReason)
+        let fromModel = prediction == spacedText
+        cancelRefill()
         let session = startCompletionSession(prediction: prediction, visibleText: visibleText,
-            context: liveContext, latency: result.latency, isFinal: true, wordEndingOnly: wordEndingOnly)
+            context: liveContext, latency: result.latency, isFinal: true, wordEndingOnly: wordEndingOnly,
+            modelTokens: fromModel ? result.tokens : [], reachedTokenLimit: fromModel && result.reachedTokenLimit)
         suggestionAnchorCache.record(
             identityKey: liveContext.suggestionSessionIdentityKey,
             precedingText: liveContext.precedingText,
             fullText: session.fullText
         )
-        hasPrefetchedContinuation = false
         state = .ready
 
         presentFreshSession(session, liveContext: liveContext)
@@ -1441,7 +1430,7 @@ extension SuggestionCoordinator {
 
     /// Clears the active suggestion and optionally preserves or drops diagnostic breadcrumbs.
     func clearSuggestion(clearDiagnostics: Bool = false, preservingContinuation: Bool = false) {
-        hasPrefetchedContinuation = false
+        cancelRefill()
         if !preservingContinuation { cancelPreparedContinuation() }
         cancelDelayedStreamPresentation()
         // Drop any pending accepted-tail guard whenever the suggestion state is torn down (user

@@ -86,16 +86,6 @@ struct GeneralPaneView: View {
                 }
                 .settingsItem(.suggestWithinWords)
 
-                Toggle(isOn: suggestionSettings.binding(\.showFollowingWords) { $0.setShowFollowingWords($1) }) {
-                    SettingsRowLabel(
-                        title: "Show following words",
-                        description: "Preview the phrase after the current word. Turn off to see one word at a time; " +
-                            "the next words stay ready as you finish typing or accept each word.",
-                        systemImage: "text.word.spacing"
-                    )
-                }
-                .settingsItem(.showFollowingWords)
-
                 Toggle(isOn: suggestionSettings.binding(\.isMultiLineEnabled) { $0.setMultiLineEnabled($1) }) {
                     SettingsRowLabel(
                         title: "Allow Multi-line Suggestions",

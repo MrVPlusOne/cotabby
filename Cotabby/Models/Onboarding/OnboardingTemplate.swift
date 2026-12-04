@@ -85,18 +85,16 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     }
 
     /// Short suggestions are both faster (fewer generated tokens) and more often exactly right, and
-    /// accepting one extends it with a continuation, so every tier but Powerful starts short.
-    /// Powerful keeps the long preset for users who explicitly choose longer suggestions.
-    var wordCountPreset: SuggestionWordCountPreset {
+    /// accepting a word reveals the next, so every tier but Powerful starts short (see
+    /// `SuggestionLength`). Powerful shows more for users who explicitly choose longer suggestions.
+    var suggestionTokenLimit: Int {
         switch self {
         case .quick:
-            return .twoToFour
-        case .everyday:
-            return .fourToSeven
+            return 6
+        case .everyday, .custom:
+            return 10
         case .powerful:
-            return .twelveToTwenty
-        case .custom:
-            return .fourToSeven
+            return 26
         }
     }
 
@@ -131,7 +129,7 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
 struct ResolvedTemplatePlan: Equatable, Sendable {
     let engine: SuggestionEngineKind
     let modelToDownload: DownloadableRuntimeModel?
-    let wordCountPreset: SuggestionWordCountPreset
+    let suggestionTokenLimit: Int
     let enablesFastMode: Bool
     let enablesMultiLine: Bool
 }

@@ -109,7 +109,7 @@ private struct CompletionDetailView: View {
 
     @State private var comment = ""
     @State private var certaintyFloor = 0.2
-    @State private var keepsFirstWord = true
+    @State private var tokenLimit = 6
     @State private var maxTokens = 12
     @State private var editsPrompt = false
     @State private var editedPrompt = ""
@@ -148,7 +148,7 @@ private struct CompletionDetailView: View {
         .onAppear {
             comment = record.comment
             certaintyFloor = record.output.trace?.certaintyFloor ?? 0.2
-            keepsFirstWord = record.output.trace?.keepsFirstWord ?? true
+            tokenLimit = record.tokenLimit
             maxTokens = record.settings.maxTokens
             editedPrompt = record.prompt
         }
@@ -239,9 +239,9 @@ private struct CompletionDetailView: View {
                 Text(certaintyFloor < 0.025 ? "Off" : "\(Int((certaintyFloor * 100).rounded()))%").frame(width: 36)
             }
             HStack {
-                Toggle("Always suggest the next word", isOn: $keepsFirstWord)
+                Stepper("Show \(tokenLimit) tokens", value: $tokenLimit, in: SuggestionLength.tokenLimits)
                 Spacer()
-                Stepper("Max tokens \(maxTokens)", value: $maxTokens, in: 1...64)
+                Stepper("Decode \(maxTokens) tokens", value: $maxTokens, in: 1...64)
             }
             Toggle("Edit the prompt", isOn: $editsPrompt)
             if editsPrompt {
@@ -258,7 +258,7 @@ private struct CompletionDetailView: View {
             ForEach(record.replays.reversed()) { replay in
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(replay.model ?? "model") · sure ≥ \(Int(replay.certaintyFloor * 100))%"
-                        + "\(replay.keepsFirstWord ? " · first word kept" : "") · \(replay.latencyMilliseconds) ms"
+                        + "\(replay.tokenLimit.map { " · \($0) tokens" } ?? "") · \(replay.latencyMilliseconds) ms"
                         + (replay.editedPrompt == nil ? "" : " · edited prompt"))
                         .font(.caption).foregroundStyle(.secondary)
                     Text(replay.shown.isEmpty ? "∅" : replay.shown).font(.system(.body, design: .monospaced))
@@ -274,7 +274,7 @@ private struct CompletionDetailView: View {
         isReplaying = true
         replayError = nil
         let request = CompletionReplayer.Request(
-            certaintyFloor: certaintyFloor, keepsFirstWord: keepsFirstWord, maxTokens: maxTokens,
+            certaintyFloor: certaintyFloor, tokenLimit: tokenLimit, maxTokens: maxTokens,
             editedPrompt: editsPrompt && editedPrompt != record.prompt ? editedPrompt : nil
         )
         Task {

@@ -11,7 +11,7 @@ final class CompletionReplayer {
 
     struct Request {
         var certaintyFloor: Double
-        var keepsFirstWord: Bool
+        var tokenLimit: Int
         var maxTokens: Int
         /// Nil replays the recorded prompt.
         var editedPrompt: String?
@@ -38,17 +38,23 @@ final class CompletionReplayer {
         )
         options.singleLine = true
         options.sequenceProbabilityFloor = request.certaintyFloor
-        options.keepsFirstWord = request.keepsFirstWord
         options.recordsTrace = true
         let started = Date()
         let output = try await runtimeManager.generate(
             prompt: request.editedPrompt ?? record.prompt, options: options, onPartialRawText: nil
         )
+        // What the ghost would show of it: the same window a live suggestion gets.
+        let text = output.text.trimmingCharacters(in: .newlines)
+        let shown = SuggestionWindow.visibleText(
+            in: text, from: 0, tokens: SuggestionToken.spans(for: text, from: output.tokens),
+            length: SuggestionLength(tokenLimit: request.tokenLimit, certaintyFloor: request.certaintyFloor),
+            isOpen: output.reachedTokenLimit
+        )
         let replay = CompletionRecord.Replay(
             createdAt: Date(), model: runtimeManager.currentModelFilename,
-            certaintyFloor: request.certaintyFloor, keepsFirstWord: request.keepsFirstWord,
+            certaintyFloor: request.certaintyFloor, tokenLimit: request.tokenLimit,
             maxTokens: request.maxTokens, editedPrompt: request.editedPrompt,
-            raw: output.text, shown: output.text.trimmingCharacters(in: .newlines),
+            raw: output.text, shown: shown,
             latencyMilliseconds: Int(Date().timeIntervalSince(started) * 1000), trace: output.trace
         )
         store.update(recordID) { $0.replays.append(replay) }

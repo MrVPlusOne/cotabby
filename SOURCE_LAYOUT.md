@@ -166,9 +166,10 @@ remain under `CotabbyTests/Evals`, and shared fixtures remain under `CotabbyTest
   treating unrelated edits as acceptance. Correction sessions never participate in type-through.
 - `Models/Suggestion/Session/ActiveSuggestionSession.swift` separates the full prediction from
   the visible acceptance boundary. An uncertain word ending can retain following words without
-  offering them early. The `showFollowingWords` completion preference uses the same boundary to
-  show one word at a time; even full acceptance inserts only the current visible offer. Matching
-  typing consumes the buffered prediction, while streaming may extend it without revising it.
+  offering them early. The token-limit window (`Support/Suggestion/Session/SuggestionWindow.swift`)
+  uses the same boundary to show only the whole words that fit; even full acceptance inserts only
+  the current visible offer. Matching typing consumes the buffered prediction, while streaming and
+  background refills may extend it without revising it.
 - `Support/Suggestion/Session/SuggestionContinuationPlan.swift` constructs hypothetical completed
   or corrected text and its exact publication target. A virtual separating space asks for the
   next words rather than another ending; it never edits the host field. The coordinator's

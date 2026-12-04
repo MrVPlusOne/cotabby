@@ -20,7 +20,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case allowMultiLine
     case suggestWithinWords
     case predictAheadWhileTyping
-    case showFollowingWords
     case inlineMacros
     case onboarding
     case resetAllSettings
@@ -118,7 +117,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .allowMultiLine: return "Allow Multi-line Suggestions"
         case .predictAheadWhileTyping: return "Predict Ahead While Typing"
         case .suggestWithinWords: return "Suggest while typing a word"
-        case .showFollowingWords: return "Show following words"
         case .addSpaceAfterAccept: return "Add Space After Accepting"
         case .inlineMacros: return "Inline Macros"
         case .onboarding: return "Onboarding"
@@ -206,7 +204,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .allowMultiLine: return "text.alignleft"
         case .predictAheadWhileTyping: return "bolt.horizontal.circle"
         case .suggestWithinWords: return "text.cursor"
-        case .showFollowingWords: return "text.word.spacing"
         case .addSpaceAfterAccept: return "space"
         case .inlineMacros: return "slash.circle"
         case .onboarding: return "graduationcap"
@@ -291,7 +288,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .developmentDebugOverlays: return .general
         #endif
         case .enableGlobally, .useScreenContext, .openAtLogin, .includeAppContext,
-             .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping, .showFollowingWords,
+             .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping,
              .inlineMacros, .onboarding, .resetAllSettings:
             return .general
         case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
@@ -336,7 +333,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .allowMultiLine: return "Allow continuations that span more than one line."
         case .predictAheadWhileTyping: return "Keep on-device predictions ready through matching typing for a faster pause."
         case .suggestWithinWords: return "Show new suggestions inside a word, or wait for a space or punctuation."
-        case .showFollowingWords: return "Preview the following phrase, or reveal one word at a time as you type or accept."
         case .addSpaceAfterAccept: return "Add a space when an accept finishes a word."
         case .inlineMacros: return "Type / for dates, math, units, currency, and randoms."
         case .onboarding: return "Replay the first-run setup walkthrough."
@@ -364,7 +360,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .emojiSkinTone: return "Prefer a skin tone in emoji suggestions."
         case .emojiPeopleStyle: return "Person, man, or woman variants when available."
         case .emojiHistory: return "Clear recently and frequently used emoji."
-        case .length: return "How many words Cotabby aims for per suggestion."
+        case .length: return "How many tokens of a suggestion to show, in whole words."
         case .name: return "What Cotabby should call you."
         case .languages: return "Languages suggestions should be written in."
         case .customRules: return "Your own style rules passed to the model."
@@ -447,9 +443,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .suggestWithinWords:
             return ["typing", "mid word", "midword", "unfinished", "word boundary", "space", "pause",
                     "wait", "complete word", "word ending", "autocomplete"]
-        case .showFollowingWords:
-            return ["following words", "next words", "phrase preview", "one word", "word at a time",
-                    "preview length", "quiet", "distraction", "autocomplete"]
         case .addSpaceAfterAccept:
             return ["space", "spacebar", "trailing space", "auto space", "add space",
                     "accept", "after accept", "whitespace", "gap", "separator"]

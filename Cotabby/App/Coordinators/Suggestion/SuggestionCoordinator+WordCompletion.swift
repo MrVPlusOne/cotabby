@@ -18,19 +18,45 @@ extension SuggestionCoordinator {
             ) { buffered = prediction }
         }
         if !isFinal {
-            let visibleCount = settingsSnapshot.presentsFollowingWords ? visibleText.count
-                : SuggestionSessionReconciler.nextAcceptanceChunk(from: visibleText).count
+            let visibleCount = SuggestionSessionReconciler.nextAcceptanceChunk(from: visibleText).count
             buffered = StreamedGhostTextPolicy.completedBufferedPrediction(buffered, visibleCharacterCount: visibleCount)
         }
         return buffered
     }
 
+    /// The final result offers the configured window (`SuggestionLength`), a streamed partial its
+    /// `partialLength`. `modelTokens` are the decoded tokens behind `prediction` and
+    /// `reachedTokenLimit` whether decoding ran to its budget (see `SuggestionResult`).
     func startCompletionSession(prediction: String, visibleText: String, context: FocusedInputContext,
-                                latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false) -> ActiveSuggestionSession {
+                                latency: TimeInterval, isFinal: Bool, wordEndingOnly: Bool = false,
+                                modelTokens: [GenerationTrace.Token] = [],
+                                reachedTokenLimit: Bool = false) -> ActiveSuggestionSession {
         let fullText = bufferedCompletionText(prediction, visibleText: visibleText, context: context, isFinal: isFinal)
+        // A partial is still growing unless streaming shows its words as they form; a final result
+        // may continue only if it ran to the budget and nothing after the seam check was dropped.
+        let isOpen = isFinal ? reachedTokenLimit && fullText == prediction : !settingsSnapshot.streamSuggestionsWhileGenerating
         return interactionState.startSession(fullText: fullText,
             initialVisibleCharacterCount: wordEndingOnly || fullText != visibleText ? visibleText.count : nil,
-            showFollowingWords: settingsSnapshot.presentsFollowingWords, liveContext: context, latency: latency)
+            length: isFinal ? suggestionLength : partialLength,
+            tokens: SuggestionToken.spans(for: fullText, from: modelTokens),
+            isOpen: isOpen, liveContext: context, latency: latency)
+    }
+
+    /// A streamed partial's window. Without animated streaming it is only the first complete word,
+    /// which the final result keeps, so the ghost only grows. With it the words show as they form,
+    /// up to the token limit; partials carry no token probabilities, so the final result may then
+    /// end earlier at the certainty cutoff.
+    var partialLength: SuggestionLength {
+        SuggestionLength(tokenLimit: settingsSnapshot.streamSuggestionsWhileGenerating ? settingsSnapshot.suggestionTokenLimit : 1)
+    }
+
+    /// The configured window: the settings' token limit and the menu's certainty cutoff, read for
+    /// each new suggestion so a change applies to the next one.
+    var suggestionLength: SuggestionLength {
+        SuggestionLength(
+            tokenLimit: settingsSnapshot.suggestionTokenLimit,
+            certaintyFloor: LlamaSuggestionEngine.resolvedSequenceProbabilityFloor(userDefaults)
+        )
     }
 
     func completionPresentation(

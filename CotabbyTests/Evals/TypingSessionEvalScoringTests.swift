@@ -151,12 +151,12 @@ final class TypingSessionEvalScoringTests: XCTestCase {
         let report = TypingSessionEvalReport(
             modelFilename: "test.gguf", seed: 42, debounceMilliseconds: 20,
             sessions: [.init(traceID: "test", cacheMode: "cold", streamingEnabled: true, measurements: [makeMeasurement()])],
-            wordCountPreset: "4-7"
+            tokenLimit: 10
         )
         let decoded = try JSONDecoder().decode(TypingSessionEvalReport.self, from: JSONEncoder().encode(report))
         XCTAssertNil(decoded.sessions[0].measurements[0].firstUsefulLatencyMilliseconds)
         XCTAssertEqual(decoded.seed, 42)
-        XCTAssertEqual(decoded.wordCountPreset, "4-7")
+        XCTAssertEqual(decoded.tokenLimit, 10)
         XCTAssertEqual(decoded.measurementScope, report.measurementScope)
         XCTAssertTrue(decoded.rendered().contains("p50 n/a"))
     }

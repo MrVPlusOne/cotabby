@@ -50,7 +50,8 @@ enum SuggestionRequestFactory {
             configuration: configuration,
             engine: settings.selectedEngine
         )
-        let completionLengthInstruction = settings.effectiveWordRange.promptInstruction
+        let length = SuggestionLength(tokenLimit: settings.suggestionTokenLimit)
+        let completionLengthInstruction = length.promptInstruction
         let userName = activeUserName(settings: settings)
         // Custom rules are hidden from users (CustomRulesCatalog.isUserFacingEnabled == false): the
         // base-model OSS path cannot obey free-text instructions and the rule text leaks into output,
@@ -92,8 +93,7 @@ enum SuggestionRequestFactory {
         let activeHistoryExamples = settings.selectedEngine == .openAICompatible ? [] : historyExamples
         let maxPredictionTokens = activeMaxPredictionTokens(
             configuration: configuration,
-            wordRange: settings.effectiveWordRange,
-            responseLanguages: settings.responseLanguages,
+            length: length,
             isMultiLineEnabled: settings.isMultiLineEnabled
         )
         // Cotabby 2 is a base-model continuation product on the Open Source path, so the local
@@ -150,7 +150,7 @@ enum SuggestionRequestFactory {
             historyExamples: activeHistoryExamples,
             isMultiLineEnabled: settings.isMultiLineEnabled,
             requestID: RequestID.generate(),
-            wordRange: settings.effectiveWordRange
+            suggestionTokenLimit: length.tokenLimit
         )
 
         return SuggestionRequestBuildResult(
@@ -236,29 +236,20 @@ enum SuggestionRequestFactory {
         text.contains { $0.isLetter || $0.isNumber }
     }
 
-    /// Picks the per-request token budget from the *effective* word range (preset or custom) and
-    /// the language-aware tokens-per-word factor. The configuration floor still wins so multi-line
-    /// off + a tiny range can't drop us below the safe baseline; the * 2 cap on multi-line caps the
-    /// worst case so a 20-word German custom range can't unilaterally double the longest budget.
+    /// The per-request decode budget: the length's decode (what may be shown and about as much
+    /// again), never below the configuration floor. Multi-line doubles it, capped at 120.
     private static func activeMaxPredictionTokens(
         configuration: SuggestionConfiguration,
-        wordRange: SuggestionWordRange,
-        responseLanguages: [String],
+        length: SuggestionLength,
         isMultiLineEnabled: Bool
     ) -> Int {
-        let tokensPerWord = LanguageCatalog.effectiveTokensPerWord(for: responseLanguages)
-        let languageAware = SuggestionWordRange.predictionTokenBudget(
-            highWords: wordRange.decodedWords,
-            tokensPerWord: tokensPerWord
-        )
-        let base = max(configuration.maxPredictionTokens, languageAware)
+        let base = max(configuration.maxPredictionTokens, length.decodeTokens)
         return isMultiLineEnabled ? min(base * 2, 120) : base
     }
 
     /// The prompt's token budget for one request. The configured budget holds back
     /// `llamaPromptOutputCeilingTokens` of the context window for output, but a request can ask for
-    /// more: a 50-word range reaches 100 tokens in a 2-tokens-per-word language, and multi-line
-    /// doubles budgets up to 120 (the 12-20 range becomes 52). `LlamaRuntimeCore` reserves
+    /// more: a 32-token length decodes 64, and multi-line doubles budgets up to 120. `LlamaRuntimeCore` reserves
     /// the whole decode before admitting the prompt, so an overflowing prompt loses its oldest raw
     /// tokens there: the preface is cut mid-section and the request forfeits KV prefix reuse.
     /// Taking the excess out of the budget here lets the renderer trim by section priority instead.

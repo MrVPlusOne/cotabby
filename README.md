@@ -66,7 +66,7 @@ required. An optional OpenAI-compatible engine can connect to a server you confi
 - **Emoji autocomplete** — type `:rocket:` and accept it without leaving the field
 - **Inline macros** — type `/` for quick math, unit and currency conversion, dates, and random values
 - **One-key autocorrect** — fix a likely typo with a single keystroke
-- **Prediction controls** — choose whether to predict ahead, suggest within words, and show following words
+- **Prediction controls** — choose how many tokens a suggestion shows, whether to predict ahead, and whether to suggest within words
 - **Optional screen context** — control visual context independently of the local prediction settings
 
 ## Privacy

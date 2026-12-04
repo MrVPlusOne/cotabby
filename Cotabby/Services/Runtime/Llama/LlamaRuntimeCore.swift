@@ -365,6 +365,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         var buffer = TokenHealingBuffer(replayedPrefix: healingPrefix)
         var replayTokens = 0
         var trace = DecodeTrace(enabled: options.recordsTrace, options: options)
+        var tokens: [GenerationTrace.Token] = []
 
         for _ in 0 ..< options.maxPredictionTokens + healingPrefix.count {
             // Cooperative cancellation: when the wrapping Task is cancelled (caller hit a new
@@ -393,22 +394,9 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 replayTokens += 1
                 continue
             }
-            // Stop before the token that would make the whole continuation less likely than the
-            // floor; the retained KV tail may run one token past the returned text, as after the
-            // argmax-EOG stop.
-            if let kept = CertaintyStopPolicy.endingText(
-                generatedText,
-                rejectedPiece: String(buffer.text.dropFirst(generatedText.count)),
-                sumLogprob: sumLogprob,
-                nextLogprob: Double(result.logprob),
-                options: options
-            ) {
-                trace.reject(String(buffer.text.dropFirst(generatedText.count)), logprob: result.logprob)
-                generatedText = kept
-                stopReason = "low_certainty"
-                break
-            }
-            trace.accept(String(buffer.text.dropFirst(generatedText.count)), logprob: result.logprob)
+            let piece = String(buffer.text.dropFirst(generatedText.count))
+            trace.accept(piece, logprob: result.logprob)
+            tokens.append(.init(text: piece, probability: exp(Double(result.logprob))))
             generatedText = buffer.text
             tokensGenerated += 1
             sumLogprob += Double(result.logprob)
@@ -416,21 +404,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             // semantics make late or reordered deliveries harmless downstream.
             if let partial { onPartialRawText?(partial) }
 
-            // Stop at the first natural sentence boundary, or as soon as the text contains a
-            // chat-template stop marker, instead of running the full token budget. Both are
-            // latency-positive (fewer tokens) and add no per-token vocabulary work: they only
-            // inspect the text already accumulated. The boundary classifier ignores decimals,
-            // abbreviations, and list markers, so it will not truncate "e.g." or "3.14"
-            // mid-thought; the marker stop produces identical visible text because the
-            // normalizer truncates at the first marker anyway.
-            if let earlyStop = DecodeStopPolicy.verdict(
-                accumulated: generatedText,
-                tokensGenerated: tokensGenerated,
-                minimumTokens: options.sentenceStopMinimumTokens,
-                minimumWords: options.sentenceStopMinimumWords,
-                maximumWords: options.sentenceStopMaximumWords
-            ) {
-                stopReason = earlyStop.rawValue
+            // Stop as soon as the text contains a chat-template stop marker: the normalizer
+            // truncates at the first marker, so the rest of the budget would be discarded work.
+            if DecodeStopPolicy.containsScaffoldingStopMarker(generatedText) {
+                stopReason = "scaffolding_marker"
                 break
             }
             if tokensGenerated >= options.maxPredictionTokens { break }
@@ -449,6 +426,8 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
 
         var output = Self.generationOutput(text: generatedText, sumLogprob: sumLogprob, tokensGenerated: tokensGenerated, options: options)
         output.trace = trace.finished(stopReason: stopReason)
+        output.tokens = tokens
+        output.reachedTokenLimit = stopReason == "budget_exhausted"
         return output
     }
 

@@ -173,7 +173,7 @@ final class LlamaSuggestionEvalTests: XCTestCase {
         )
         let settings = CotabbyTestFixtures.settingsSnapshot(
             selectedEngine: .llamaOpenSource,
-            selectedWordCountPreset: .twelveToTwenty,
+            suggestionTokenLimit: 26,
             isMultiLineEnabled: evalCase.isMultiLineEnabled
         )
         let request = SuggestionRequestFactory.buildRequest(
@@ -281,10 +281,10 @@ enum LlamaEvalRuntime {
             maxPrefixCharactersFoundationModel: defaults.maxPrefixCharactersFoundationModel,
             maxSuffixCharacters: defaults.maxSuffixCharacters, llamaPromptTokenBudget: defaults.llamaPromptTokenBudget,
             defaultUserName: defaults.defaultUserName,
-            // Share the explicit harness length with the typing replay; otherwise a 4–7-word
-            // campaign silently measures streaming with the older 12–20-word default.
-            defaultWordCountPreset: ProcessInfo.processInfo.environment["COTABBY_PHRASE_WORD_COUNT"]
-                .flatMap(SuggestionWordCountPreset.init(rawValue:)) ?? defaults.defaultWordCountPreset,
+            // Share the explicit harness length with the typing replay; otherwise a short-length
+            // campaign silently measures streaming with the default length.
+            defaultSuggestionTokenLimit: ProcessInfo.processInfo.environment["COTABBY_PHRASE_TOKEN_LIMIT"]
+                .flatMap(Int.init) ?? defaults.defaultSuggestionTokenLimit,
             focusPollIntervalMilliseconds: defaults.focusPollIntervalMilliseconds
         )
     }

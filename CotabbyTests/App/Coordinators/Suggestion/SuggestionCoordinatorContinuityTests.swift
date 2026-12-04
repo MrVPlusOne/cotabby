@@ -57,7 +57,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
     func testOneWordPresentationFullAcceptInsertsOnlyTheVisibleWordThenOffersTheNext() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(debounceMilliseconds: 1, showFollowingWords: false)
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 1, debounceMilliseconds: 1)
         ))
         rig.engine.resultProvider = { request in
             SuggestionResult(generation: request.generation, rawText: "world again tomorrow",
@@ -75,13 +75,13 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
-    /// "Next word" decodes ahead without showing it: the first word appears once it is complete,
-    /// while the decode goes on (never half a word, and no later than a one-word decode would end),
-    /// and a Tab then reveals the next decoded word with no new model call.
-    func testNextWordShowsTheFirstWordEarlyAndTabRevealsTheWordDecodedAhead() async {
+    /// A one-token length decodes ahead without showing it: the first word appears once it is
+    /// complete, while the decode goes on (never half a word), and a Tab then reveals the next
+    /// decoded word with no new model call.
+    func testOneTokenLengthShowsTheFirstWordEarlyAndTabRevealsTheWordDecodedAhead() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedWordCountPreset: .nextWord, debounceMilliseconds: 1)
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 1, debounceMilliseconds: 1)
         ))
         let gate = ResultGate()
         defer { gate.resume(text: "world again tomorrow"); rig.coordinator.stop() }
@@ -90,7 +90,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
 
         rig.coordinator.schedulePrediction()
         await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == ["world"] }
-        XCTAssertEqual(rig.engine.requests.first?.wordRange?.decodedWords, SuggestionWordRange.nextWordLookahead)
+        XCTAssertEqual(rig.engine.requests.first?.maxPredictionTokens, SuggestionLength(tokenLimit: 1).decodeTokens)
 
         gate.resume(text: "world again tomorrow")
         await waitUntil { rig.interactionState.activeSession?.fullText == "world again tomorrow" }
@@ -101,12 +101,12 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
-    /// When the model puts a comma first, "Next word" shows it with the word after it (", world"),
-    /// never the comma alone or nothing, and the comma does not count as the first word.
-    func testNextWordShowsALeadingCommaWithTheWordAfterIt() async {
+    /// When the model puts a comma first, the first word shows with it (", world"), never the comma
+    /// alone or nothing, and the comma does not count as the first word.
+    func testFirstWordShowsALeadingCommaWithTheWordAfterIt() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello"),
-            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(selectedWordCountPreset: .nextWord, debounceMilliseconds: 1)
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 1, debounceMilliseconds: 1)
         ))
         let gate = ResultGate()
         defer { gate.resume(text: ", world again"); rig.coordinator.stop() }
@@ -123,11 +123,42 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
     }
 
+    /// A suggestion that ran to its decode budget is refilled in the background once accepts leave
+    /// fewer tokens ready than the limit. The refill continues the buffer, so the words on screen
+    /// stay exactly as they were, and its half-finished last word becomes showable.
+    func testAcceptRefillsAnOpenBufferWithoutChangingTheShownWords() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 3, debounceMilliseconds: 1)
+        ))
+        rig.engine.resultProvider = { request in
+            let isRefill = request.prefixText.hasSuffix("friend")
+            var result = SuggestionResult(generation: request.generation,
+                                          rawText: isRefill ? " and more" : "there my good friend",
+                                          text: isRefill ? " and more" : "there my good friend", latency: 0.01)
+            result.reachedTokenLimit = !isRefill
+            return result
+        }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession != nil }
+        // Estimated at four characters a token, "there my" fits three tokens; "friend" may be cut.
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "there my")
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
+
+        await waitUntil { rig.interactionState.activeSession?.fullText == "there my good friend and more" }
+        XCTAssertEqual(rig.engine.requests.count, 2)
+        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Hello there my good friend")
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
+        XCTAssertEqual(rig.interactionState.activeSession?.isOpen, false)
+    }
+
     func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                debounceMilliseconds: 1, showFollowingWords: false, streamSuggestionsWhileGenerating: true
+                suggestionTokenLimit: 1, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: true
             )
         ))
         let gate = ResultGate()
@@ -158,7 +189,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                debounceMilliseconds: 1, showFollowingWords: false, streamSuggestionsWhileGenerating: true
+                suggestionTokenLimit: 1, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: true
             )
         ))
         let gate = ResultGate()

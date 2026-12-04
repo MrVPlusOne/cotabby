@@ -11,6 +11,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var textAfterCaret: String
         var screenText: String?
         var languageInstruction: String?
+        /// "6 tokens"; older records hold the retired word-count preset ("2-4").
         var lengthPreset: String?
     }
 
@@ -59,7 +60,8 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var createdAt: Date
         var model: String?
         var certaintyFloor: Double
-        var keepsFirstWord: Bool
+        /// Nil in replays from before the token limit.
+        var tokenLimit: Int?
         var maxTokens: Int
         /// The prompt when it was edited; nil when the recorded prompt was used.
         var editedPrompt: String?
@@ -136,6 +138,14 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         return !(endsInWord && next.map { $0.isLetter || $0.isNumber || "'’".contains($0) } == true)
     }
 
+    /// The token limit the suggestion was shown with; an older record's word-count preset is read
+    /// as its token-limit equivalent.
+    var tokenLimit: Int {
+        guard let preset = inputs.lengthPreset else { return 6 }
+        if preset.hasSuffix(" tokens"), let limit = Int(preset.dropLast(" tokens".count)) { return limit }
+        return SuggestionLength.presetTokenLimits[preset] ?? 6
+    }
+
     /// Markdown for pasting into a chat with an AI to analyse the completion.
     var markdown: String {
         var lines = [
@@ -143,7 +153,7 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
             "",
             "- Time: \(ISO8601DateFormatter().string(from: createdAt)) (seen \(seenCount)x)",
             "- Model: \(settings.model ?? "unknown"), certainty floor \(output.trace.map { "\(Int($0.certaintyFloor * 100))%" } ?? "n/a"), "
-                + "first word kept: \(output.trace?.keepsFirstWord == true ? "yes" : "no"), max tokens \(settings.maxTokens)",
+                + "length \(inputs.lengthPreset ?? "n/a"), max tokens \(settings.maxTokens)",
             "- Shown: \(output.shown.map { "`\($0)`" } ?? "nothing") \(output.hiddenReason.map { "(\($0))" } ?? "")",
             "- Stop reason: \(output.trace?.stopReason ?? "n/a"); prompt \(output.trace?.promptTokens ?? 0) tokens, "
                 + "\(output.trace?.reusedPromptTokens ?? 0) reused\(output.trace?.rebuildReason.map { " (reread: \($0))" } ?? ""); "

@@ -569,7 +569,7 @@ extension WelcomeView {
 
         let plan = resolvedPlan(for: template)
         suggestionSettings.selectEngine(plan.engine)
-        suggestionSettings.selectWordCountPreset(plan.wordCountPreset)
+        suggestionSettings.setSuggestionTokenLimit(plan.suggestionTokenLimit)
         suggestionSettings.setFastModeEnabled(plan.enablesFastMode)
         suggestionSettings.setMultiLineEnabled(plan.enablesMultiLine)
 

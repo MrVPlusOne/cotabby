@@ -64,7 +64,7 @@ extension SuggestionCoordinator {
 
     /// Partials are collected even when animated streaming is off. That preference controls
     /// presentation; the hidden buffer still lets a complete answer survive intervening typing.
-    func receiveTypingPartial(_ result: SuggestionResult, workID: UInt64, showPartials: Bool) {
+    func receiveTypingPartial(_ result: SuggestionResult, workID: UInt64) {
         guard workController.isCurrent(workID) else { return }
         engineLatency.recordFirstText(
             milliseconds: Int((result.latency * 1_000).rounded()), engine: settingsSnapshot.selectedEngine, workID: workID
@@ -78,7 +78,7 @@ extension SuggestionCoordinator {
             typingPrediction = candidate
             scheduleTypingPredictionExpiry()
         }
-        if showPartials { queueStreamedPartial(result, workID: workID) }
+        queueStreamedPartial(result, workID: workID)
     }
 
     /// A final answer can arrive before either the typing pause or AX publication. Retain the

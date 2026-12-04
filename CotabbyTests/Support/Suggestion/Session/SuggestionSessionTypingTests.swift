@@ -103,7 +103,7 @@ final class SuggestionSessionTypingTests: XCTestCase {
         let session = ActiveSuggestionSession(
             baseContext: CotabbyTestFixtures.focusedInputContext(),
             fullText: " hello world again",
-            showFollowingWords: false,
+            length: SuggestionLength(tokenLimit: 1),
             latency: 0
         )
 

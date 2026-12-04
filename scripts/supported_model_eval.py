@@ -74,7 +74,7 @@ def save(output, campaign):
         'Local Release replay, one inference worker, fixed seed 42, synthetic English profile (Alex).',
         'Exact intended-word match is not a semantic quality rating; plausible alternatives count as misses.',
         'Final-generation latency excludes model load, keyboard debounce and Accessibility/overlay work.',
-        'Completion length: ' + campaign.get('wordCountPreset', 'product default') + ' words.', '',
+        'Completion length: ' + str(campaign.get('tokenLimit', 'product default')) + ' tokens.', '',
         '| Model | Prompt | Workload | Context | Next word | Partial word | Shown | Precision | p50 / p95 ms | Errors |',
         '|---|---|---|---|---:|---:|---:|---:|---:|---:|']
     def pct(value): return '—' if value is None else f'{100*value:.1f}%'
@@ -98,7 +98,7 @@ def main():
     parser.add_argument('--model', action='append', help='Optional catalog name suffix (nano, mini, base, pro); repeat to select several')
     parser.add_argument('--workspace', type=Path, default=ROOT / 'build/cotabby-dependencies/Cotabby.xcworkspace')
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--word-count', choices=('2-4', '4-7', '7-12', '12-20'), default='4-7')
+    parser.add_argument('--token-limit', type=int, choices=range(1, 33), metavar='1-32', default=6)
     parser.add_argument('--stage', choices=('screen', 'validate'), default='screen')
     parser.add_argument('--variants', nargs='+', choices=('production', 'content-only', 'compact-surface', 'compact-language'), default=['production'])
     parser.add_argument('--workloads', nargs='+', choices=('word', 'character', 'regressions', 'runtime'), default=['word', 'character', 'regressions', 'runtime'])
@@ -117,7 +117,7 @@ def main():
         models = [m for m in models if m['name'].split()[-1].casefold() in requested]
     jobs = [(m, v, w, flags) for m in models for v in dict.fromkeys(args.variants)
             for w, flags in workloads(args.stage) if w in args.workloads and (w != 'runtime' or v == args.variants[0])]
-    campaign = dict(status='planned', stage=args.stage, wordCountPreset=args.word_count, models=models, runs=[], jobCount=len(jobs))
+    campaign = dict(status='planned', stage=args.stage, tokenLimit=args.token_limit, models=models, runs=[], jobCount=len(jobs))
     if args.plan:
         print(json.dumps(campaign | {'workloads': workloads(args.stage), 'variants': args.variants}, indent=2))
         return
@@ -136,7 +136,7 @@ def main():
             save(output, campaign)
             command = [sys.executable, str(ROOT / 'scripts/phrase_eval.py'), 'run', '--model', model['path'],
                 '--workspace', str(args.workspace.resolve()), '--output', str(directory), '--workers', '1',
-                '--profile', 'personalized', '--prompt-variant', variant, '--word-count', args.word_count, '--label', f'{args.stage}-{directory.name}', *flags]
+                '--profile', 'personalized', '--prompt-variant', variant, '--token-limit', str(args.token_limit), '--label', f'{args.stage}-{directory.name}', *flags]
             if reuse: command.append('--skip-build')
             print(f'[{index+1}/{len(jobs)}] {model["name"]}: {variant}, {workload}. Log: {log}', flush=True)
             start = time.monotonic()
@@ -161,7 +161,7 @@ def main():
             if Path(report['metadata']['model']).resolve() != Path(model['path']).resolve():
                 raise RuntimeError('Test host loaded a different model than requested')
             config = report['metadata']['configuration']
-            if config.get('promptVariant') != variant or config.get('profile') != 'personalized' or config.get('wordCountPreset') != args.word_count:
+            if config.get('promptVariant') != variant or config.get('profile') != 'personalized' or config.get('tokenLimit') != str(args.token_limit):
                 raise RuntimeError('Test host ignored prompt/profile controls; rebuild')
             run.update(metrics=metrics(report), metadata=report['metadata'])
             if workload == 'runtime':
@@ -170,10 +170,10 @@ def main():
                 typing = json.loads((directory / 'typing.json').read_text())
                 if typing['modelFilename'] != Path(model['path']).name:
                     raise RuntimeError('Typing report used a different model')
-                if typing.get('wordCountPreset') != args.word_count:
-                    raise RuntimeError('Typing report did not honor the selected word-count preset')
+                if typing.get('tokenLimit') != args.token_limit:
+                    raise RuntimeError('Typing report did not honor the selected token limit')
                 run['typingReport'] = directory.name + '/typing.json'
-                run['typingWordCountPreset'] = args.word_count
+                run['typingTokenLimit'] = args.token_limit
             run['status'] = 'complete'
             reuse = True
             save(output, campaign)

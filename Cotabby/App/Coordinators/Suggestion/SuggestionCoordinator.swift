@@ -128,10 +128,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// because both describe the in-flight request, and every reader is already guarded by the
     /// work-id check that makes "in flight" meaningful.
     var latestRequestPrecedingText: String?
-    /// True once the continuation of the active suggestion has been prefetched, so the extra
-    /// generation happens at most once per suggestion however many characters are typed through it.
-    /// Cleared whenever the session is torn down or replaced.
-    var hasPrefetchedContinuation = false
+    /// The decode of the text after the active suggestion's buffer (see `refillIfRunningLow`); one
+    /// at a time, cancelled whenever the session is torn down or replaced.
+    var refillTask: Task<Void, Never>?
     /// Set when a full acceptance commits its final chunk; consumed by the next `apply`. Lets the
     /// coordinator drop a regeneration that only re-proposes the just-accepted tail before the host
     /// publishes the insert, the Chromium AX-publish race that otherwise loops accept/regenerate/
@@ -167,7 +166,7 @@ final class SuggestionCoordinator: ObservableObject {
     var suggestionAnchorCache = SuggestionAnchorCache()
     static let anchorReuseDisabledDefaultsKey = "cotabbyAnchorReuseDisabled"
     static let speculativePrefetchDisabledDefaultsKey = "cotabbySpeculativePrefetchDisabled"
-    static let continuationPrefetchDisabledDefaultsKey = "cotabbyContinuationPrefetchDisabled"
+    static let refillDisabledDefaultsKey = "cotabbyRefillDisabled"
 
     /// The outstanding bet on text the host has not published yet; `apply` and the host-publish
     /// poll both validate results against it. See `SpeculativeBet`.

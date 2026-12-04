@@ -24,7 +24,7 @@ final class SuggestionSettingsDomainTests: XCTestCase {
         defaults.set(false, forKey: "cotabbyShowAcceptanceHint")
         defaults.set(false, forKey: "cotabbyLowPowerModeAutoDisableEnabled")
         defaults.set(false, forKey: "cotabbySuggestWithinWords")
-        defaults.set(false, forKey: "cotabbyShowFollowingWords")
+        defaults.set(10, forKey: "cotabbySuggestionTokenLimit")
 
         let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
 
@@ -33,7 +33,7 @@ final class SuggestionSettingsDomainTests: XCTestCase {
         XCTAssertFalse(data.presentation.showAcceptanceHint)
         XCTAssertFalse(data.general.isLowPowerModeAutoDisableEnabled)
         XCTAssertFalse(data.completion.suggestWithinWords)
-        XCTAssertFalse(data.completion.showFollowingWords)
+        XCTAssertEqual(data.completion.suggestionTokenLimit, 10)
         XCTAssertEqual(data.shortcuts.acceptance.keyCode, SuggestionSettingsStore.defaultAcceptanceKeyCode)
     }
 
@@ -44,7 +44,7 @@ final class SuggestionSettingsDomainTests: XCTestCase {
         model.setFastModeEnabled(true)
         model.setOfferTypoCorrections(false)
         model.setAcceptanceGranularity(.phrase)
-        model.setShowFollowingWords(false)
+        model.setSuggestionTokenLimit(10)
 
         let domains = model.domainSettings
 
@@ -54,7 +54,7 @@ final class SuggestionSettingsDomainTests: XCTestCase {
         XCTAssertFalse(domains.correction.offerTypoCorrections)
         XCTAssertEqual(domains.completion.acceptanceGranularity, model.snapshot.acceptanceGranularity)
         XCTAssertEqual(model.snapshot.selectedEngine, .openAICompatible)
-        XCTAssertFalse(domains.completion.showFollowingWords)
-        XCTAssertFalse(model.snapshot.showFollowingWords)
+        XCTAssertEqual(domains.completion.suggestionTokenLimit, 10)
+        XCTAssertEqual(model.snapshot.suggestionTokenLimit, 10)
     }
 }

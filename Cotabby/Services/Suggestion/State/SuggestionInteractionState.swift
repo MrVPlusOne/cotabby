@@ -60,7 +60,9 @@ final class SuggestionInteractionState {
     func startSession(
         fullText: String,
         initialVisibleCharacterCount: Int? = nil,
-        showFollowingWords: Bool = true,
+        length: SuggestionLength? = nil,
+        tokens: [SuggestionToken]? = nil,
+        isOpen: Bool = false,
         liveContext: FocusedInputContext,
         latency: TimeInterval,
         kind: SuggestionKind = .continuation
@@ -69,7 +71,9 @@ final class SuggestionInteractionState {
             baseContext: liveContext,
             fullText: fullText,
             initialVisibleCharacterCount: initialVisibleCharacterCount,
-            showFollowingWords: showFollowingWords,
+            length: length,
+            tokens: tokens,
+            isOpen: isOpen,
             latency: latency,
             kind: kind
         )
@@ -88,6 +92,24 @@ final class SuggestionInteractionState {
         guard let activeSession,
               activeSession == expectedSession,
               let extendedSession = activeSession.extendingPrediction(to: fullText) else {
+            return nil
+        }
+        tracked?.session = extendedSession
+        return extendedSession
+    }
+
+    /// Appends a refill: text decoded after the whole buffer of the session that asked for it. The
+    /// user may have accepted or typed through part of that session meanwhile, so it matches by
+    /// anchor and buffer rather than by equality; the consumed position and publication lag stay.
+    func appendRefill(
+        _ text: String, tokens: [SuggestionToken], isOpen: Bool, to requestedSession: ActiveSuggestionSession
+    ) -> ActiveSuggestionSession? {
+        guard let activeSession,
+              activeSession.baseContext == requestedSession.baseContext,
+              activeSession.fullText == requestedSession.fullText,
+              let extendedSession = activeSession.extendingPrediction(
+                  to: activeSession.fullText + text, addedTokens: tokens, isOpen: isOpen
+              ) else {
             return nil
         }
         tracked?.session = extendedSession

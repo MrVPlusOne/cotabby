@@ -1,0 +1,132 @@
+import Foundation
+
+/// File overview:
+/// How much of a decoded suggestion the ghost offers (see `SuggestionLength`). The model decodes
+/// further than the ghost shows; the window offers the whole acceptance units (a word with any
+/// punctuation that leads it, `SuggestionSessionReconciler.nextAcceptanceChunk`) that fit within
+/// the token limit counted from the caret, always at least one. With a certainty floor it also
+/// stops before the unit that would take the joint probability of the offered tokens below the
+/// floor. Both are counted from the caret, so accepting a word makes room for the next ones
+/// without changing any word already shown.
+///
+/// Pure, and `nonisolated` so tests and sessions can call it from anywhere.
+
+/// One decoded token's share of a suggestion: how many characters of the text it covers, and how
+/// likely the model found it.
+nonisolated struct SuggestionToken: Equatable, Sendable {
+    let characterCount: Int
+    let probability: Double
+}
+
+nonisolated enum SuggestionWindow {
+    /// The part of `text` from character `offset` the ghost offers. `tokens` cover `text` exactly
+    /// (see `SuggestionToken.spans`). While `isOpen`, more text may follow, so a unit that reaches
+    /// the end of `text` may still be a word in progress and is not offered yet.
+    static func visibleText(
+        in text: String, from offset: Int, tokens: [SuggestionToken], length: SuggestionLength, isOpen: Bool
+    ) -> String {
+        let total = text.count
+        var shown = ""
+        var rest = Substring(text.dropFirst(offset))
+        while !rest.isEmpty {
+            let unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: String(rest))
+            guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { break }
+            let end = offset + shown.count + unit.count
+            if isOpen, end >= total { break }
+            if !shown.isEmpty {
+                let (count, probability) = span(tokens, from: offset, to: end)
+                guard count <= length.tokenLimit,
+                      length.certaintyFloor <= 0 || probability >= length.certaintyFloor else { break }
+            }
+            shown += unit
+            rest = rest.dropFirst(unit.count)
+        }
+        return shown
+    }
+
+    /// How many of `tokens` the characters `start..<end` touch, and the product of their
+    /// probabilities.
+    static func span(_ tokens: [SuggestionToken], from start: Int, to end: Int) -> (count: Int, probability: Double) {
+        var count = 0
+        var probability = 1.0
+        var tokenStart = 0
+        for token in tokens {
+            let tokenEnd = tokenStart + token.characterCount
+            if tokenEnd > start, tokenStart < end {
+                count += 1
+                probability *= token.probability
+            }
+            if tokenEnd >= end { break }
+            tokenStart = tokenEnd
+        }
+        return (count, probability)
+    }
+}
+
+extension SuggestionToken {
+    /// Spans that cover `text` exactly, from the model's tokens when `text` can be found in their
+    /// concatenation (a normalized or re-spaced completion), else estimated. Leading whitespace
+    /// added to `text` joins the first token; text past the tokens gets estimated spans.
+    static func spans(for text: String, from tokens: [GenerationTrace.Token]) -> [SuggestionToken] {
+        let raw = tokens.map(\.text).joined()
+        let trimmed = text.drop(while: \.isWhitespace)
+        guard !tokens.isEmpty, !trimmed.isEmpty,
+              let match = raw.range(of: text) ?? raw.range(of: trimmed) else {
+            return estimated(for: text)
+        }
+        let start = raw.distance(from: raw.startIndex, to: match.lowerBound)
+        let end = start + raw.distance(from: match.lowerBound, to: match.upperBound)
+        var spans: [SuggestionToken] = []
+        var tokenStart = 0
+        for token in tokens {
+            let tokenEnd = tokenStart + token.text.count
+            let overlap = min(tokenEnd, end) - max(tokenStart, start)
+            if overlap > 0 { spans.append(SuggestionToken(characterCount: overlap, probability: token.probability)) }
+            tokenStart = tokenEnd
+        }
+        let leading = text.count - (end - start)
+        if leading > 0, let first = spans.first {
+            spans[0] = SuggestionToken(characterCount: first.characterCount + leading, probability: first.probability)
+        }
+        return covering(text, spans)
+    }
+
+    /// Spans for text without model tokens: about four characters per token, one per Chinese or
+    /// Japanese character, all certain.
+    static func estimated(for text: String) -> [SuggestionToken] {
+        var spans: [SuggestionToken] = []
+        var run = 0
+        func flush() {
+            while run > 0 {
+                let size = min(run, 4)
+                spans.append(SuggestionToken(characterCount: size, probability: 1))
+                run -= size
+            }
+        }
+        for character in text {
+            if SuggestionWords.isSpaceless(character) {
+                flush()
+                spans.append(SuggestionToken(characterCount: 1, probability: 1))
+            } else {
+                run += 1
+            }
+        }
+        flush()
+        return spans
+    }
+
+    /// `spans` trimmed or extended (with estimates) to cover exactly `text`.
+    static func covering(_ text: String, _ spans: [SuggestionToken]) -> [SuggestionToken] {
+        var covered: [SuggestionToken] = []
+        var count = 0
+        for span in spans where count < text.count {
+            let size = min(span.characterCount, text.count - count)
+            covered.append(SuggestionToken(characterCount: size, probability: span.probability))
+            count += size
+        }
+        if count < text.count {
+            covered += estimated(for: String(text.dropFirst(count)))
+        }
+        return covered
+    }
+}

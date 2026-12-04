@@ -30,7 +30,7 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             maxSuffixCharacters: 192,
             llamaPromptTokenBudget: 1934,
             defaultUserName: nil,
-            defaultWordCountPreset: .sevenToTwelve,
+            defaultSuggestionTokenLimit: 16,
             focusPollIntervalMilliseconds: 50
         )
     }
@@ -248,22 +248,19 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         )
     }
 
-    func test_buildRequest_usesWordCountPresetForInstructionAndTokenBudget() {
+    func test_buildRequest_usesTheTokenLimitForInstructionAndDecodeBudget() {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello world")
         let configuration = makeConfiguration(maxPredictionTokens: 1)
 
         let result = SuggestionRequestFactory.buildRequest(
             context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(selectedWordCountPreset: .twelveToTwenty),
+            settings: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 26),
             configuration: configuration
         )
 
-        XCTAssertEqual(
-            result.request.completionLengthInstruction,
-            "Return only the next 12 to 20 words."
-        )
-        // 20 (highWords) * 1.3 (English fallback factor) = 26, rounded up.
-        XCTAssertEqual(result.request.maxPredictionTokens, 26)
+        XCTAssertEqual(result.request.completionLengthInstruction, "Return only the next 19 words or fewer.")
+        // What may be shown and as much again (`SuggestionLength.decodeTokens`).
+        XCTAssertEqual(result.request.maxPredictionTokens, 52)
         XCTAssertEqual(result.promptPreview, result.request.prompt)
     }
 
@@ -415,38 +412,30 @@ final class SuggestionRequestFactoryTests: XCTestCase {
 
     // MARK: - Token budget
 
-    /// The budget is `ceil(highWords * tokensPerWord)`, floored by the configuration and doubled
-    /// (capped at 120) in multi-line mode. A single known response language supplies its own
-    /// tokens-per-word factor; none, several, or an unknown language fall back to 1.3.
-    func test_buildRequest_maxPredictionTokensCombinesWordRangeLanguageFloorAndMultiLine() {
+    /// The budget is the length's decode, floored by the configuration and doubled (capped at
+    /// 120) in multi-line mode. Tokens are counted directly, so the response language plays no part.
+    func test_buildRequest_maxPredictionTokensCombinesLengthFloorAndMultiLine() {
         struct Case {
             let name: String
             var floor = 5
-            var preset: SuggestionWordCountPreset = .sevenToTwelve
-            var customRange: SuggestionWordRange?
+            var tokenLimit = 16
             var languages: [String] = []
             let expectedSingleLine: Int
             let expectedMultiLine: Int
         }
         let cases = [
-            Case(name: "default preset, English fallback", expectedSingleLine: 16, expectedMultiLine: 32),
-            Case(name: "Russian factor", preset: .twelveToTwenty, languages: ["Russian"],
-                 expectedSingleLine: 40, expectedMultiLine: 80),
-            Case(name: "several languages use the fallback", preset: .twelveToTwenty,
-                 languages: ["Russian", "German"], expectedSingleLine: 26, expectedMultiLine: 52),
-            Case(name: "multi-line doubling is capped at 120",
-                 customRange: SuggestionWordRange(lowWords: 50, highWords: 50), languages: ["Russian"],
-                 expectedSingleLine: 100, expectedMultiLine: 120),
-            Case(name: "configuration floor wins over a short range", floor: 30,
+            Case(name: "default length", expectedSingleLine: 32, expectedMultiLine: 64),
+            Case(name: "the language does not change it", languages: ["Russian"], expectedSingleLine: 32, expectedMultiLine: 64),
+            Case(name: "a long length", tokenLimit: 26, expectedSingleLine: 52, expectedMultiLine: 104),
+            Case(name: "multi-line doubling is capped at 120", tokenLimit: 32, expectedSingleLine: 64, expectedMultiLine: 120),
+            Case(name: "configuration floor wins over a short length", floor: 30, tokenLimit: 3,
                  expectedSingleLine: 30, expectedMultiLine: 60)
         ]
 
         for testCase in cases {
             for isMultiLineEnabled in [false, true] {
                 let settings = CotabbyTestFixtures.settingsSnapshot(
-                    selectedWordCountPreset: testCase.preset,
-                    isUsingCustomWordCountRange: testCase.customRange != nil,
-                    customWordCountRange: testCase.customRange ?? SuggestionWordRange(lowWords: 5, highWords: 15),
+                    suggestionTokenLimit: testCase.tokenLimit,
                     responseLanguages: testCase.languages,
                     isMultiLineEnabled: isMultiLineEnabled
                 )
@@ -486,21 +475,18 @@ final class SuggestionRequestFactoryTests: XCTestCase {
     func test_buildRequest_fullPromptLeavesTheWholeDecodeInsideTheContextWindow() {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: String(repeating: "a.", count: 7_000))
         let contextWindow = Int(LlamaRuntimeConfiguration.default.contextWindowTokens)
-        let longRange = SuggestionWordRange(lowWords: 50, highWords: 50)
-        let cases: [(range: SuggestionWordRange, languages: [String], isMultiLineEnabled: Bool, outputTokens: Int)] = [
-            (SuggestionWordCountPreset.twelveToTwenty.range, [], false, 26),
-            (SuggestionWordCountPreset.twelveToTwenty.range, [], true, 52),
-            (longRange, ["Russian"], false, 100),
-            (longRange, ["Russian"], true, 120)
+        let cases: [(tokenLimit: Int, isMultiLineEnabled: Bool, outputTokens: Int)] = [
+            (12, false, 24),
+            (26, false, 52),
+            (26, true, 104),
+            (32, true, 120)
         ]
 
         for testCase in cases {
             let request = SuggestionRequestFactory.buildRequest(
                 context: context,
                 settings: CotabbyTestFixtures.settingsSnapshot(
-                    isUsingCustomWordCountRange: true,
-                    customWordCountRange: testCase.range,
-                    responseLanguages: testCase.languages,
+                    suggestionTokenLimit: testCase.tokenLimit,
                     isMultiLineEnabled: testCase.isMultiLineEnabled
                 ),
                 configuration: .standard
@@ -597,14 +583,14 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertTrue(SuggestionRequestFactory.shouldGenerateSuggestion(for: "Thanks for", trailingText: ""))
     }
 
-    func test_buildRequest_carriesTheWordRange() {
+    func test_buildRequest_carriesTheTokenLimit() {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Thanks so much, I really ")
         let result = SuggestionRequestFactory.buildRequest(
             context: context,
             settings: CotabbyTestFixtures.settingsSnapshot(),
             configuration: .standard
         )
-        XCTAssertNotNil(result.request.wordRange)
+        XCTAssertEqual(result.request.suggestionTokenLimit, 16)
     }
 
     /// Measured 2026-09-11 in a Chrome page modelled on Claude's composer: three paragraphs reached the

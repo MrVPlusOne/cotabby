@@ -64,7 +64,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         let trace = result.trace
         let dedupeKey = StableHash.hex([
             request.prompt, settings.model ?? "", "\(settings.maxTokens)", "\(settings.temperature)",
-            "\(trace?.certaintyFloor ?? -1)", "\(trace?.keepsFirstWord ?? false)"
+            "\(trace?.certaintyFloor ?? -1)", "\(request.suggestionTokenLimit ?? 0)"
         ].joined(separator: "\u{1}"))
         var record = CompletionRecord(
             id: UUID().uuidString, dedupeKey: dedupeKey, createdAt: now, lastSeenAt: now,
@@ -75,7 +75,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
                 textAfterCaret: String(context.trailingText.prefix(request.maxSuffixCharacters)),
                 screenText: request.visualContextSummary,
                 languageInstruction: request.languageInstruction,
-                lengthPreset: request.wordRange.map { "\($0.lowWords)-\($0.highWords)" }
+                lengthPreset: request.suggestionTokenLimit.map { "\($0) tokens" }
             ),
             settings: settings,
             output: .init(

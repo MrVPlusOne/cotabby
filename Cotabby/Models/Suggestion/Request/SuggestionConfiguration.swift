@@ -3,84 +3,38 @@ import Foundation
 /// Generation limits and user-selected behavior shared by request construction and every backend.
 /// These values are immutable snapshots so asynchronous work cannot observe settings changing mid-request.
 
-/// Closed integer range a suggestion's word count should fall within.
-/// Used by both the curated `SuggestionWordCountPreset` and the user-defined custom range so the
-/// prompt builder and token-budget math have a single shape to consume.
-struct SuggestionWordRange: Equatable, Hashable, Sendable {
-    let lowWords: Int
-    let highWords: Int
+/// How long a suggestion may be. The ghost shows the whole words that fit within `tokenLimit` model
+/// tokens from the caret, always at least one word: tokens rather than words, so a degenerate very
+/// long word cannot fill the field. With a `certaintyFloor` above zero it also ends before the word
+/// that would take the joint probability of what is shown, counted from the caret, below the floor
+/// (`SuggestionWindow`). One generation decodes further than it shows, and accepted words reveal
+/// the next ones without changing them (`ActiveSuggestionSession`).
+struct SuggestionLength: Equatable, Hashable, Sendable {
+    let tokenLimit: Int
+    /// Zero turns the certainty cutoff off.
+    let certaintyFloor: Double
 
-    /// Hard bounds for any range that ends up driving generation. The floor of 1 keeps the model
-    /// from being asked for zero words; the ceiling caps how much we'll plan for so a typo'd "9999"
-    /// can't blow out the token budget.
-    static let minimumWord: Int = 1
-    static let maximumWord: Int = 50
+    static let tokenLimits = 1...32
+    /// The retired word-count presets as token limits, so a saved preset carries over
+    /// (`SuggestionSettingsStore`). "3-7" predates the 2-4 and 4-7 split.
+    static let presetTokenLimits = ["1": 3, "2-4": 6, "3-7": 10, "4-7": 10, "7-12": 16, "12-20": 26]
 
-    /// Clamps both ends to `[minimumWord, maximumWord]` and ensures low <= high (snapping high up to
-    /// low when the user temporarily inverts them via two separate steppers).
-    static func clamped(low: Int, high: Int) -> SuggestionWordRange {
-        let clampedLow = min(max(low, minimumWord), maximumWord)
-        let clampedHigh = min(max(high, clampedLow), maximumWord)
-        return SuggestionWordRange(lowWords: clampedLow, highWords: clampedHigh)
+    init(tokenLimit: Int, certaintyFloor: Double = 0) {
+        self.tokenLimit = min(max(tokenLimit, Self.tokenLimits.lowerBound), Self.tokenLimits.upperBound)
+        self.certaintyFloor = certaintyFloor.isFinite ? min(max(certaintyFloor, 0), 0.95) : 0
     }
 
-    /// "Next word" shows one word at a time but decodes up to this many, so after a Tab the next
-    /// word comes from what was already decoded instead of a new model call.
-    static let nextWordLookahead = 3
+    /// Tokens one generation decodes: what may be shown and about as many again, so the next words
+    /// are ready when accepts make room for them.
+    var decodeTokens: Int { tokenLimit + max(tokenLimit, 4) }
 
-    /// One word visible at a time, with words decoded ahead held back (the "Next word" preset).
-    var showsOneWordAtATime: Bool { highWords == 1 }
-
-    /// How many words one generation may decode: the range, or the look-ahead for "Next word".
-    var decodedWords: Int { showsOneWordAtATime ? Self.nextWordLookahead : highWords }
-
-    var compactLabel: String { "\(lowWords)-\(highWords) w" }
+    /// The length cue for instruction-following backends, in words (about four tokens per three).
     var promptInstruction: String {
-        highWords == 1 ? "Return only the next word." : "Return only the next \(lowWords) to \(highWords) words."
-    }
-}
-
-/// User-facing presets that bound how long one inline suggestion may be.
-/// Treating this as an enum keeps the UI and prompt policy in one source of truth.
-enum SuggestionWordCountPreset: String, CaseIterable, Equatable, Hashable, Sendable, Identifiable {
-    /// Only the word being typed or the next one: the fastest suggestion, and the one most often right.
-    case nextWord = "1"
-    case twoToFour = "2-4"
-    case fourToSeven = "4-7"
-    case sevenToTwelve = "7-12"
-    case twelveToTwenty = "12-20"
-
-    var id: String { rawValue }
-
-    var displayLabel: String {
-        self == .nextWord ? "Next word" : "\(rawValue) words"
+        let words = max(1, tokenLimit * 3 / 4)
+        return words == 1 ? "Return only the next word." : "Return only the next \(words) words or fewer."
     }
 
-    /// The shared `SuggestionWordRange` shape so the prompt builder and token-budget math can
-    /// consume presets and custom ranges identically.
-    var range: SuggestionWordRange {
-        switch self {
-        case .nextWord:
-            return SuggestionWordRange(lowWords: 1, highWords: 1)
-        case .twoToFour:
-            return SuggestionWordRange(lowWords: 2, highWords: 4)
-        case .fourToSeven:
-            return SuggestionWordRange(lowWords: 4, highWords: 7)
-        case .sevenToTwelve:
-            return SuggestionWordRange(lowWords: 7, highWords: 12)
-        case .twelveToTwenty:
-            return SuggestionWordRange(lowWords: 12, highWords: 20)
-        }
-    }
-
-}
-
-extension SuggestionWordRange {
-    /// Maps a word range upper bound and a per-word factor onto a token budget, rounded up so the
-    /// cap lands at or just past the upper word bound rather than systematically under it.
-    static func predictionTokenBudget(highWords: Int, tokensPerWord: Double) -> Int {
-        Int(ceil(Double(highWords) * tokensPerWord))
-    }
+    var compactLabel: String { "\(tokenLimit) tok" }
 }
 
 /// Persisted indicator mode values. Only `hidden` and `fieldEdgeIcon` are active;
@@ -122,13 +76,13 @@ struct SuggestionConfiguration: Equatable, Sendable {
     /// `SuggestionSettingsModel` persists the user's real preference; configuration only provides
     /// the app's starting value for a fresh install.
     let defaultUserName: String?
-    let defaultWordCountPreset: SuggestionWordCountPreset
+    let defaultSuggestionTokenLimit: Int
 
     let focusPollIntervalMilliseconds: Int
 
-    /// Output reserve built into the configured llama prompt budget. It covers the longest
-    /// single-line preset (12-20 words, 26 tokens) with room to spare; a request that asks for
-    /// more has the excess taken out of its own prompt (`SuggestionRequestFactory.promptTokenBudget`).
+    /// Output reserve built into the configured llama prompt budget. It covers the decode of a
+    /// 24-token suggestion with room to spare; a request that asks for more has the excess taken
+    /// out of its own prompt (`SuggestionRequestFactory.promptTokenBudget`).
     static let llamaPromptOutputCeilingTokens = 50
     /// Margin for BOS plus token-estimator error; the estimator skews conservative, so real
     /// prompts land under the derived budget.
@@ -144,9 +98,8 @@ struct SuggestionConfiguration: Equatable, Sendable {
     /// The configuration shipped by the app today.
     /// These are product defaults, not temporary debug overrides.
     static let standard = SuggestionConfiguration(
-        // Floor for the per-request token budget (see SuggestionRequestFactory.activeMaxPredictionTokens).
-        // Held at the smallest word-count preset (2-4 words) so that preset's budget governs instead
-        // of being silently raised; keeps ghost text short, fast, and easy to accept.
+        // Floor for the per-request token budget (see SuggestionRequestFactory.activeMaxPredictionTokens),
+        // below the smallest length's decode so the length governs.
         maxPredictionTokens: 5,
         // Aggressive debounce: 20ms keeps time-to-first-suggestion low while still collapsing
         // bursts (superseded generations are cancelled; the host-publish poll absorbs AX lag).
@@ -183,12 +136,10 @@ struct SuggestionConfiguration: Equatable, Sendable {
         // endpoint backend can carry that prompt off the Mac, so a real name is an explicit opt-in
         // and a placeholder would sign every user's mail with someone else's name.
         defaultUserName: nil,
-        // Short by default: at ~15-20 ms per generated token on a 4B-class model, a 12-20 word
-        // budget (26 tokens) spent most of each request decoding words the user rarely kept, while
-        // the next keystroke was already cancelling it. A 4-7 word suggestion (10 tokens) lands in
-        // a fraction of that, is right more often, and accepting it schedules the continuation
-        // that extends it. Longer presets stay one selection away in Settings.
-        defaultWordCountPreset: .fourToSeven,
+        // Short by default: at ~15-20 ms per generated token on a 2-4B model, a long suggestion
+        // spends most of each request decoding words the user rarely keeps. Six tokens is two to
+        // four English words; accepted words reveal the ones decoded behind them.
+        defaultSuggestionTokenLimit: 6,
         focusPollIntervalMilliseconds: 50
     )
 }

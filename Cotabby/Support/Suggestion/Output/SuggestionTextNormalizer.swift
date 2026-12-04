@@ -187,14 +187,6 @@ enum SuggestionTextNormalizer {
             )
         }
 
-        // Hold the suggestion to the user's word-count preset (see `SuggestionLengthPolicy`). Trimming
-        // runs before the content check, so a cut that leaves only punctuation ("。" of "。 优化一下")
-        // is judged as what would be shown.
-        if let range = request.wordRange, !request.isMultiLineEnabled {
-            normalized = SuggestionLengthPolicy.trimmed(normalized, minimum: range.lowWords, maximum: range.decodedWords,
-                                                        endsAtPunctuation: range.showsOneWordAtATime)
-        }
-
         // Content shapes that are wrong whenever they appear (see `CompletionContentPolicy`).
         if let rejection = CompletionContentPolicy.rejection(for: normalized, precedingText: request.context.precedingText) {
             return SuggestionNormalizationResult(text: "", suppression: suppression(for: rejection))

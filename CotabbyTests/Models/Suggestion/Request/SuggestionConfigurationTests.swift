@@ -1,68 +1,31 @@
 import XCTest
 @testable import Cotabby
 
-/// Tests for the length-budget vocabulary in `SuggestionConfiguration.swift`: preset ranges and their
-/// persisted raw values, custom-range clamping, the token-budget rounding rule, and the derived
-/// llama prompt budget that must stay in lockstep with the runtime context window.
+/// Tests for the length vocabulary in `SuggestionConfiguration.swift`: the token limit's clamping,
+/// decode budget and prompt cue, the retired presets' carry-over, and the derived llama prompt
+/// budget that must stay in lockstep with the runtime context window.
 final class SuggestionConfigurationTests: XCTestCase {
-    // MARK: - SuggestionWordCountPreset
+    // MARK: - SuggestionLength
 
-    func test_wordCountPresets_rawValuesArePersistedIdentifiersInMenuOrder() {
-        // Raw values are stored under `cotabbySelectedWordCountPreset`; renaming one would silently
-        // reset every user who picked it back to the default preset.
-        XCTAssertEqual(SuggestionWordCountPreset.allCases.map(\.rawValue), ["1", "2-4", "4-7", "7-12", "12-20"])
-        XCTAssertEqual(SuggestionWordCountPreset.nextWord.displayLabel, "Next word")
-        XCTAssertEqual(SuggestionWordCountPreset.twelveToTwenty.displayLabel, "12-20 words")
+    func test_suggestionLength_clampsTheTokenLimitAndTheFloor() {
+        XCTAssertEqual(SuggestionLength(tokenLimit: 0).tokenLimit, 1)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 999).tokenLimit, SuggestionLength.tokenLimits.upperBound)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 6, certaintyFloor: 20).certaintyFloor, 0.95)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 6, certaintyFloor: .nan).certaintyFloor, 0)
     }
 
-    func test_wordCountPresets_exposeMatchingRanges() {
-        XCTAssertEqual(
-            SuggestionWordCountPreset.allCases.map(\.range),
-            [
-                SuggestionWordRange(lowWords: 1, highWords: 1),
-                SuggestionWordRange(lowWords: 2, highWords: 4),
-                SuggestionWordRange(lowWords: 4, highWords: 7),
-                SuggestionWordRange(lowWords: 7, highWords: 12),
-                SuggestionWordRange(lowWords: 12, highWords: 20)
-            ]
-        )
+    /// One generation decodes what may be shown and about as much again, at least four tokens
+    /// more, so accepts reveal words that are already decoded.
+    func test_suggestionLength_decodesAheadOfWhatItShows() {
+        XCTAssertEqual(SuggestionLength(tokenLimit: 1).decodeTokens, 5)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 6).decodeTokens, 12)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 16).decodeTokens, 32)
     }
 
-    // MARK: - SuggestionWordRange
-
-    func test_clamped_keepsLowBelowHighAndWithinBounds() {
-        let cases: [(low: Int, high: Int, expected: SuggestionWordRange, name: String)] = [
-            (12, 3, SuggestionWordRange(lowWords: 12, highWords: 12), "inverted pair snaps high up to low"),
-            (0, 4, SuggestionWordRange(lowWords: SuggestionWordRange.minimumWord, highWords: 4), "low below floor"),
-            (10, 9_999, SuggestionWordRange(lowWords: 10, highWords: SuggestionWordRange.maximumWord), "high above ceiling"),
-            (
-                75,
-                80,
-                SuggestionWordRange(lowWords: SuggestionWordRange.maximumWord, highWords: SuggestionWordRange.maximumWord),
-                "both above ceiling collapse to the ceiling"
-            )
-        ]
-
-        for testCase in cases {
-            XCTAssertEqual(
-                SuggestionWordRange.clamped(low: testCase.low, high: testCase.high),
-                testCase.expected,
-                testCase.name
-            )
-        }
-    }
-
-    func test_wordRangeLabels_renderLowAndHighBounds() {
-        let range = SuggestionWordRange(lowWords: 5, highWords: 15)
-
-        XCTAssertEqual(range.compactLabel, "5-15 w")
-        XCTAssertEqual(range.promptInstruction, "Return only the next 5 to 15 words.")
-    }
-
-    func test_predictionTokenBudget_roundsUpSoTheCapNeverUndershootsTheUpperWordBound() {
-        // 7 * 1.3 = 9.1 must become 10, not truncate to 9 and clip the last word.
-        XCTAssertEqual(SuggestionWordRange.predictionTokenBudget(highWords: 7, tokensPerWord: 1.3), 10)
-        XCTAssertEqual(SuggestionWordRange.predictionTokenBudget(highWords: 10, tokensPerWord: 2.0), 20)
+    func test_suggestionLength_promptInstructionAndLabel() {
+        XCTAssertEqual(SuggestionLength(tokenLimit: 1).promptInstruction, "Return only the next word.")
+        XCTAssertEqual(SuggestionLength(tokenLimit: 8).promptInstruction, "Return only the next 6 words or fewer.")
+        XCTAssertEqual(SuggestionLength(tokenLimit: 8).compactLabel, "8 tok")
     }
 
     // MARK: - SuggestionConfiguration

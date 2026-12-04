@@ -2,9 +2,11 @@ import Foundation
 
 /// Represents one active inline-completion session after the model has produced a suggestion.
 /// `SuggestionInteractionState` owns this immutable value while the user accepts or types through
-/// it. Prediction and presentation have separate boundaries: the model may know the next phrase
-/// while the ghost offers only a word ending or one word. Consuming that visible portion reveals
-/// the already predicted continuation without rebuilding the request or resetting its AX anchor.
+/// it. Prediction and presentation have separate boundaries: the model decodes further than the
+/// ghost shows (`SuggestionLength`), and the ghost may offer only a word ending. Consuming visible
+/// text reveals the already predicted continuation without rebuilding the request or resetting its
+/// AX anchor, and never changes a word already shown: the window is counted from the caret, and
+/// the buffer only grows (`extendingPrediction`).
 struct ActiveSuggestionSession: Equatable, Sendable {
     /// The focused field state that produced the original suggestion.
     /// We keep this as the anchor so later text changes can be interpreted as:
@@ -16,8 +18,14 @@ struct ActiveSuggestionSession: Equatable, Sendable {
     /// consumption reaches this boundary, the following text can be offered. Nil has no first-step
     /// restriction; retaining nil matters when streaming later extends an unrestricted prediction.
     let initialVisibleCharacterCount: Int?
-    /// False presents one acceptance word at a time, while retaining the complete predicted tail.
-    let showFollowingWords: Bool
+    /// How much of the buffer the ghost offers from the caret (see `SuggestionWindow`); nil offers
+    /// all of it.
+    let length: SuggestionLength?
+    /// Each decoded token's share of `fullText`, for the window's token count and certainty.
+    let tokens: [SuggestionToken]
+    /// True while more text may follow `fullText` (decoding ran to its budget, or is still
+    /// streaming): its last word may be cut off, so the window does not offer it yet.
+    let isOpen: Bool
     let consumedCharacterCount: Int
     let latency: TimeInterval
     /// `.continuation` for normal forward suggestions; `.correction(typoWord:)` when the session
@@ -29,7 +37,9 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         baseContext: FocusedInputContext,
         fullText: String,
         initialVisibleCharacterCount: Int? = nil,
-        showFollowingWords: Bool = true,
+        length: SuggestionLength? = nil,
+        tokens: [SuggestionToken]? = nil,
+        isOpen: Bool = false,
         consumedCharacterCount: Int = 0,
         latency: TimeInterval,
         kind: SuggestionKind = .continuation
@@ -37,7 +47,9 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         self.baseContext = baseContext
         self.fullText = fullText
         self.initialVisibleCharacterCount = initialVisibleCharacterCount.map { min(max($0, 0), fullText.count) }
-        self.showFollowingWords = showFollowingWords
+        self.length = length
+        self.tokens = SuggestionToken.covering(fullText, tokens ?? [])
+        self.isOpen = isOpen
         self.consumedCharacterCount = min(max(consumedCharacterCount, 0), fullText.count)
         self.latency = latency
         self.kind = kind
@@ -56,25 +68,33 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         baseContext.precedingText + fullText
     }
 
-    /// The next visible and acceptable offer. This advances through the buffered prediction even
-    /// in one-word mode, so a smaller ghost does not require a fresh model call after every word.
+    /// The next visible and acceptable offer. It advances through the buffered prediction, so a
+    /// short ghost does not require a fresh model call after every word.
     var remainingText: String {
-        let availableText: String
+        // Until the first offer is consumed the window sees only it, and it is complete.
+        var availableText = fullText
+        var isOpen = isOpen
         if let initialVisibleCharacterCount, consumedCharacterCount < initialVisibleCharacterCount {
             availableText = fullText.leadingCharacters(initialVisibleCharacterCount)
-                .droppingLeadingCharacters(consumedCharacterCount)
-        } else {
-            availableText = predictedRemainingText
+            isOpen = false
         }
-        return showFollowingWords
-            ? availableText
-            : SuggestionSessionReconciler.nextAcceptanceChunk(from: availableText)
+        guard let length else { return availableText.droppingLeadingCharacters(consumedCharacterCount) }
+        return SuggestionWindow.visibleText(
+            in: availableText, from: consumedCharacterCount, tokens: tokens, length: length, isOpen: isOpen
+        )
     }
 
-    /// A whitespace-only tail is effectively exhausted for inline UX.
-    /// Showing "ghost spaces" is visually confusing and not worth preserving.
+    /// Nothing left to offer. A whitespace-only tail counts: "ghost spaces" are confusing and not
+    /// worth preserving. So does a half word at the end of an open buffer that was never extended.
     var isExhausted: Bool {
-        predictedRemainingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        remainingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Tokens of the buffer past what the ghost offers now: how much is ready before accepts run
+    /// the buffer dry.
+    var tokensBeyondVisibleText: Int {
+        let visibleEnd = consumedCharacterCount + remainingText.count
+        return SuggestionWindow.span(tokens, from: visibleEnd, to: fullText.count).count
     }
 
     /// Returns a new session advanced by the accepted or typed character count.
@@ -90,23 +110,32 @@ struct ActiveSuggestionSession: Equatable, Sendable {
             baseContext: baseContext,
             fullText: fullText,
             initialVisibleCharacterCount: initialVisibleCharacterCount,
-            showFollowingWords: showFollowingWords,
+            length: length,
+            tokens: tokens,
+            isOpen: isOpen,
             consumedCharacterCount: consumedCharacters,
             latency: latency,
             kind: kind
         )
     }
 
-    /// Streaming and lookahead may append prediction text, but cannot revise characters the user
-    /// has already seen or consumed. The unchanged anchor and consumed position let the interaction
-    /// owner preserve any outstanding AX-publication sentinel while adding useful following words.
-    func extendingPrediction(to extendedText: String) -> ActiveSuggestionSession? {
+    /// Streaming, lookahead and refills may append prediction text, but cannot revise characters
+    /// the user has already seen or consumed. The unchanged anchor and consumed position let the
+    /// interaction owner preserve any outstanding AX-publication sentinel while adding following
+    /// words. `addedTokens` cover the appended text (estimated when nil); `isOpen` says whether
+    /// still more may follow it.
+    func extendingPrediction(
+        to extendedText: String, addedTokens: [SuggestionToken]? = nil, isOpen: Bool? = nil
+    ) -> ActiveSuggestionSession? {
         guard !kind.isCorrection, extendedText.hasPrefix(fullText) else { return nil }
+        let added = String(extendedText.dropFirst(fullText.count))
         return ActiveSuggestionSession(
             baseContext: baseContext,
             fullText: extendedText,
             initialVisibleCharacterCount: initialVisibleCharacterCount,
-            showFollowingWords: showFollowingWords,
+            length: length,
+            tokens: tokens + SuggestionToken.covering(added, addedTokens ?? []),
+            isOpen: isOpen ?? self.isOpen,
             consumedCharacterCount: consumedCharacterCount,
             latency: latency,
             kind: kind

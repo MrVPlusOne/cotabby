@@ -127,7 +127,6 @@ final class LlamaRuntimeModelsTests: XCTestCase {
         XCTAssertFalse(options.singleLine)
         XCTAssertFalse(options.forceWordContinuation)
         XCTAssertEqual(options.confidenceFloor, -.infinity)
-        XCTAssertEqual(options.sentenceStopMinimumTokens, 2)
         XCTAssertTrue(options.stopAtArgmaxEOG)
     }
 

@@ -108,8 +108,11 @@ nonisolated struct TypingPredictionCandidate {
                  generation: UInt64) -> SuggestionResult? {
         guard result.generation == context.generation, isPublished(in: snapshot),
               result.text.hasPrefix(typedText) else { return nil }
-        return SuggestionResult(generation: generation, rawText: result.rawText,
+        var rebased = SuggestionResult(generation: generation, rawText: result.rawText,
             text: String(result.text.dropFirst(typedText.count)), latency: result.latency,
             suppressionReason: result.suppressionReason)
+        rebased.tokens = result.tokens
+        rebased.reachedTokenLimit = result.reachedTokenLimit
+        return rebased
     }
 }

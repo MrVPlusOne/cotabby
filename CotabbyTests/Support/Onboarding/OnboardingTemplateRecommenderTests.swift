@@ -40,17 +40,17 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
 
     func testAppleIntelligenceStillCarriesTierBehaviorFlags() {
         let quick = OnboardingTemplateRecommender.resolvePlan(for: .quick, engine: .appleIntelligence)
-        XCTAssertEqual(quick.wordCountPreset, .twoToFour)
+        XCTAssertEqual(quick.suggestionTokenLimit, 6)
         XCTAssertFalse(quick.enablesFastMode)
         XCTAssertFalse(quick.enablesMultiLine)
 
         let everyday = OnboardingTemplateRecommender.resolvePlan(for: .everyday, engine: .appleIntelligence)
-        XCTAssertEqual(everyday.wordCountPreset, .fourToSeven)
+        XCTAssertEqual(everyday.suggestionTokenLimit, 10)
         XCTAssertFalse(everyday.enablesFastMode)
         XCTAssertFalse(everyday.enablesMultiLine)
 
         let powerful = OnboardingTemplateRecommender.resolvePlan(for: .powerful, engine: .appleIntelligence)
-        XCTAssertEqual(powerful.wordCountPreset, .twelveToTwenty)
+        XCTAssertEqual(powerful.suggestionTokenLimit, 26)
         XCTAssertFalse(powerful.enablesMultiLine)
     }
 

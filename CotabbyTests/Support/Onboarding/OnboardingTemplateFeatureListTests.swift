@@ -14,7 +14,7 @@ final class OnboardingTemplateFeatureListTests: XCTestCase {
                 [
                     OnboardingTemplateFeatureRow(
                         title: "Suggestion length",
-                        value: .detail(template.wordCountPreset.displayLabel)
+                        value: .detail("\(template.suggestionTokenLimit) tokens")
                     ),
                     // No tier turns on fast mode, so screen context is always shown as included.
                     OnboardingTemplateFeatureRow(title: "Use screen context", value: .enabled)

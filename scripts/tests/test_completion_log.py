@@ -20,7 +20,7 @@ def record(record_id, typed, typed_next, shown=" office", saved=True):
         settings=dict(model="m.gguf", temperature=0.1, topK=20, topP=0.7, minP=0.08, repetitionPenalty=1, maxTokens=10),
         output=dict(raw=shown, shown=shown, latencyMilliseconds=80,
                     trace=dict(tokens=[dict(text=shown, probability=0.4)], stopReason="low_certainty", promptTokens=40,
-                               reusedPromptTokens=30, certaintyFloor=0.2, keepsFirstWord=True)),
+                               reusedPromptTokens=30, certaintyFloor=0.2)),
         outcome=dict(acceptedText="", typedNext=typed_next), saved=saved, comment="wrong place", replays=[])
 
 

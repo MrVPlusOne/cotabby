@@ -668,7 +668,7 @@ final class TypingHistoryStore: ObservableObject, SuggestionHistoryProviding {
         return phrases.continuation(
             after: request.context.precedingText,
             limits: TypingHistoryPhrasePredictor.Limits(
-                maxWords: request.wordRange?.highWords ?? 8,
+                maxWords: request.suggestionTokenLimit.map { max(1, $0 * 3 / 4) } ?? 8,
                 allowsNewlines: request.isMultiLineEnabled
             )
         )

@@ -36,7 +36,7 @@ enum OnboardingTemplateFeatureList {
         [
             OnboardingTemplateFeatureRow(
                 title: "Suggestion length",
-                value: .detail(template.wordCountPreset.displayLabel)
+                value: .detail("\(template.suggestionTokenLimit) tokens")
             ),
             OnboardingTemplateFeatureRow(
                 title: "Use screen context",

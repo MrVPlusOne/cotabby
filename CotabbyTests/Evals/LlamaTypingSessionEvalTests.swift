@@ -42,7 +42,7 @@ final class LlamaTypingSessionEvalTests: XCTestCase {
             seed: LlamaEvalRuntime.seed,
             debounceMilliseconds: runner.configuration.debounceMilliseconds,
             sessions: sessions,
-            wordCountPreset: runner.configuration.defaultWordCountPreset.rawValue
+            tokenLimit: runner.configuration.defaultSuggestionTokenLimit
         )
         print(report.measurementScope)
         print(report.rendered())
@@ -215,7 +215,7 @@ private final class TypingSessionReplay {
                 precedingText: step.precedingText, trailingText: step.trailingText, generation: generation
             ),
             settings: CotabbyTestFixtures.settingsSnapshot(
-                selectedEngine: .llamaOpenSource, selectedWordCountPreset: configuration.defaultWordCountPreset,
+                selectedEngine: .llamaOpenSource, suggestionTokenLimit: configuration.defaultSuggestionTokenLimit,
                 isSurfaceContextEnabled: false,
                 isMultiLineEnabled: true, streamSuggestionsWhileGenerating: true
             ),

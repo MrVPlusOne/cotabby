@@ -71,7 +71,7 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         var session = ActiveSuggestionSession(
             baseContext: CotabbyTestFixtures.focusedInputContext(),
             fullText: " hello world again",
-            showFollowingWords: false,
+            length: SuggestionLength(tokenLimit: 1),
             latency: 0.05
         )
 
@@ -102,7 +102,7 @@ final class ActiveSuggestionSessionTests: XCTestCase {
             baseContext: CotabbyTestFixtures.focusedInputContext(),
             fullText: "hello",
             initialVisibleCharacterCount: 5,
-            showFollowingWords: false,
+            length: SuggestionLength(tokenLimit: 1),
             consumedCharacterCount: 2,
             latency: 0.05
         )
@@ -138,5 +138,45 @@ final class ActiveSuggestionSessionTests: XCTestCase {
 
         XCTAssertNil(correction.extendingPrediction(to: "the end"))
         XCTAssertEqual(correction.advancing(by: 1).kind, .correction(typoWord: "teh"))
+    }
+
+    /// A refill appends to an open buffer: the half word at its end shows once the refill completes
+    /// it, the words already shown stay as they were, and a closed buffer shows its last word.
+    func test_activeSuggestionSession_refillRevealsTheHeldBackWordWithoutChangingShownOnes() throws {
+        let session = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(),
+            fullText: " see you tom",
+            length: SuggestionLength(tokenLimit: 6),
+            tokens: [unit(4), unit(4), unit(4)],
+            isOpen: true,
+            latency: 0
+        )
+        XCTAssertEqual(session.remainingText, " see you")
+        XCTAssertEqual(session.tokensBeyondVisibleText, 1)
+
+        let refilled = try XCTUnwrap(session.extendingPrediction(
+            to: " see you tomorrow at noon", addedTokens: [unit(5), unit(3), unit(5)], isOpen: false
+        ))
+        XCTAssertEqual(refilled.remainingText, " see you tomorrow at noon")
+        XCTAssertEqual(refilled.tokens.count, 6)
+        XCTAssertEqual(refilled.advancing(by: 4).remainingText, " you tomorrow at noon")
+    }
+
+    /// An open buffer consumed up to its held-back half word has nothing left to offer, so the
+    /// session ends and a fresh request takes over instead of a ghost of half a word.
+    func test_activeSuggestionSession_openBufferWithOnlyAHalfWordLeftIsExhausted() {
+        let session = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(),
+            fullText: " see tom",
+            length: SuggestionLength(tokenLimit: 6),
+            isOpen: true,
+            latency: 0
+        )
+        XCTAssertFalse(session.isExhausted)
+        XCTAssertTrue(session.advancing(by: 4).isExhausted)
+    }
+
+    private func unit(_ characterCount: Int) -> SuggestionToken {
+        SuggestionToken(characterCount: characterCount, probability: 1)
     }
 }

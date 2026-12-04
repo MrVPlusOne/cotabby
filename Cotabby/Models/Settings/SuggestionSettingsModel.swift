@@ -66,13 +66,8 @@ final class SuggestionSettingsModel: ObservableObject {
     /// Non-secret change token that lets lifecycle observers react to Keychain updates without
     /// publishing the credential itself.
     @Published private(set) var endpointCredentialRevision: UInt64 = 0
-    @Published private(set) var selectedWordCountPreset: SuggestionWordCountPreset
-    /// When true, the active length budget reads `customWordCountLowWords...HighWords` and the
-    /// curated `selectedWordCountPreset` is ignored for generation (but preserved as the value the
-    /// picker snaps back to if the user turns Custom off again).
-    @Published private(set) var isUsingCustomWordCountRange: Bool
-    @Published private(set) var customWordCountLowWords: Int
-    @Published private(set) var customWordCountHighWords: Int
+    /// How many tokens of a suggestion the ghost may show (see `SuggestionLength`).
+    @Published private(set) var suggestionTokenLimit: Int
     /// When on (the default), prompts may state which app, window, domain, and field the user is
     /// typing in. See `SurfaceContextComposer` for what is actually rendered.
     @Published private(set) var isSurfaceContextEnabled: Bool
@@ -117,9 +112,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// The UI controls request timing here; the immutable snapshot carries this choice to the
     /// coordinator so generation never needs to observe a SwiftUI-facing model directly.
     @Published private(set) var suggestWithinWords: Bool
-    /// A presentation choice, separate from request timing and prediction length. Keeping the
-    /// full prediction lets the session reveal its next word without waiting for another model run.
-    @Published private(set) var showFollowingWords: Bool
     /// Whether the inline `:emoji:` picker is active. Read live by `EmojiPickerController` at event
     /// time, so toggling it takes effect on the next keystroke without restarting capture.
     @Published private(set) var isEmojiPickerEnabled: Bool
@@ -226,10 +218,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
-        selectedWordCountPreset = data.selectedWordCountPreset
-        isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
-        customWordCountLowWords = data.customWordCountLowWords
-        customWordCountHighWords = data.customWordCountHighWords
+        suggestionTokenLimit = data.suggestionTokenLimit
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
         suppressCompletionsOnTypo = data.suppressCompletionsOnTypo
@@ -249,7 +238,6 @@ final class SuggestionSettingsModel: ObservableObject {
         focusPollIntervalMilliseconds = data.focusPollIntervalMilliseconds
         isMultiLineEnabled = data.isMultiLineEnabled
         suggestWithinWords = data.suggestWithinWords
-        showFollowingWords = data.showFollowingWords
         isEmojiPickerEnabled = data.isEmojiPickerEnabled
         isMacroExpansionEnabled = data.isMacroExpansionEnabled
         preferredEmojiSkinTone = data.preferredEmojiSkinTone
@@ -308,10 +296,7 @@ final class SuggestionSettingsModel: ObservableObject {
         openAICompatibleBaseURL = data.openAICompatibleBaseURL
         openAICompatibleModelName = data.openAICompatibleModelName
         openAICompatibleAPIMode = data.openAICompatibleAPIMode
-        selectedWordCountPreset = data.selectedWordCountPreset
-        isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
-        customWordCountLowWords = data.customWordCountLowWords
-        customWordCountHighWords = data.customWordCountHighWords
+        suggestionTokenLimit = data.suggestionTokenLimit
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
         suppressCompletionsOnTypo = data.suppressCompletionsOnTypo
@@ -331,7 +316,6 @@ final class SuggestionSettingsModel: ObservableObject {
         focusPollIntervalMilliseconds = data.focusPollIntervalMilliseconds
         isMultiLineEnabled = data.isMultiLineEnabled
         suggestWithinWords = data.suggestWithinWords
-        showFollowingWords = data.showFollowingWords
         isEmojiPickerEnabled = data.isEmojiPickerEnabled
         isMacroExpansionEnabled = data.isMacroExpansionEnabled
         preferredEmojiSkinTone = data.preferredEmojiSkinTone
@@ -399,15 +383,11 @@ final class SuggestionSettingsModel: ObservableObject {
                 keepsFallbackModelLoaded: keepsFallbackModelLoaded
             ),
             completion: SuggestionCompletionSettings(
-                selectedWordCountPreset: selectedWordCountPreset,
-                isUsingCustomWordCountRange: isUsingCustomWordCountRange,
-                customWordCountLowWords: customWordCountLowWords,
-                customWordCountHighWords: customWordCountHighWords,
+                suggestionTokenLimit: suggestionTokenLimit,
                 debounceMilliseconds: debounceMilliseconds,
                 focusPollIntervalMilliseconds: focusPollIntervalMilliseconds,
                 isMultiLineEnabled: isMultiLineEnabled,
                 suggestWithinWords: suggestWithinWords,
-                showFollowingWords: showFollowingWords,
                 addSpaceAfterAccept: addSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
                 predictAheadWhileTyping: predictAheadWhileTyping,
@@ -470,12 +450,7 @@ final class SuggestionSettingsModel: ObservableObject {
             suggestInIntegratedTerminals: settings.general.suggestInIntegratedTerminals,
             isLowPowerModeAutoDisableEnabled: settings.general.isLowPowerModeAutoDisableEnabled,
             selectedEngine: settings.engine.selectedEngine,
-            selectedWordCountPreset: settings.completion.selectedWordCountPreset,
-            isUsingCustomWordCountRange: settings.completion.isUsingCustomWordCountRange,
-            customWordCountRange: SuggestionWordRange.clamped(
-                low: settings.completion.customWordCountLowWords,
-                high: settings.completion.customWordCountHighWords
-            ),
+            suggestionTokenLimit: settings.completion.suggestionTokenLimit,
             isSurfaceContextEnabled: settings.context.isSurfaceContextEnabled,
             userName: settings.context.userName,
             customRules: settings.context.customRules,
@@ -485,7 +460,6 @@ final class SuggestionSettingsModel: ObservableObject {
             focusPollIntervalMilliseconds: settings.completion.focusPollIntervalMilliseconds,
             isMultiLineEnabled: settings.completion.isMultiLineEnabled,
             suggestWithinWords: settings.completion.suggestWithinWords,
-            showFollowingWords: settings.completion.showFollowingWords,
             addSpaceAfterAccept: settings.completion.addSpaceAfterAccept,
             streamSuggestionsWhileGenerating: settings.completion.streamSuggestionsWhileGenerating,
             predictAheadWhileTyping: settings.completion.predictAheadWhileTyping,
@@ -710,37 +684,14 @@ final class SuggestionSettingsModel: ObservableObject {
         }
     }
 
-    func selectWordCountPreset(_ preset: SuggestionWordCountPreset) {
-        guard selectedWordCountPreset != preset else {
+    /// Clamped to `SuggestionLength.tokenLimits`.
+    func setSuggestionTokenLimit(_ tokenLimit: Int) {
+        let clamped = SuggestionLength(tokenLimit: tokenLimit).tokenLimit
+        guard suggestionTokenLimit != clamped else {
             return
         }
-
-        selectedWordCountPreset = preset
-        store.saveSelectedWordCountPreset(preset)
-    }
-
-    /// Switches the active length budget between the curated preset and the user's custom range
-    /// without overwriting either of the stored values, so flipping back and forth is idempotent.
-    func setUsingCustomWordCountRange(_ enabled: Bool) {
-        guard isUsingCustomWordCountRange != enabled else {
-            return
-        }
-        isUsingCustomWordCountRange = enabled
-        store.saveUsingCustomWordCountRange(enabled)
-    }
-
-    /// All custom-range mutations funnel through here so storage stays clamped to
-    /// `[SuggestionWordRange.minimumWord, SuggestionWordRange.maximumWord]` with low <= high.
-    func setCustomWordCountRange(low: Int, high: Int) {
-        let normalized = SuggestionWordRange.clamped(low: low, high: high)
-        guard customWordCountLowWords != normalized.lowWords
-            || customWordCountHighWords != normalized.highWords
-        else {
-            return
-        }
-        customWordCountLowWords = normalized.lowWords
-        customWordCountHighWords = normalized.highWords
-        store.saveCustomWordCountRange(low: normalized.lowWords, high: normalized.highWords)
+        suggestionTokenLimit = clamped
+        store.saveSuggestionTokenLimit(clamped)
     }
 
     func setSurfaceContextEnabled(_ enabled: Bool) {
@@ -866,12 +817,6 @@ final class SuggestionSettingsModel: ObservableObject {
         guard suggestWithinWords != enabled else { return }
         suggestWithinWords = enabled
         store.saveSuggestWithinWords(enabled)
-    }
-
-    func setShowFollowingWords(_ enabled: Bool) {
-        guard showFollowingWords != enabled else { return }
-        showFollowingWords = enabled
-        store.saveShowFollowingWords(enabled)
     }
 
     func setEmojiPickerEnabled(_ enabled: Bool) {
@@ -1676,7 +1621,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 Publishers.CombineLatest($isGloballyEnabled, $pauseState),
                 $disabledAppRules,
                 $selectedEngine,
-                $selectedWordCountPreset
+                $suggestionTokenLimit
             ),
             // The three typo settings share one inner publisher so this slot stays within
             // Combine's four-upstream cap while carrying the full correction policy.
@@ -1703,19 +1648,13 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 $focusPollIntervalMilliseconds,
                 // Typing choices travel together so the subscriber receives the incoming
                 // @Published value, rather than re-reading the model before its setter completes.
-                Publishers.CombineLatest3($isMultiLineEnabled, $suggestWithinWords, $showFollowingWords),
+                Publishers.CombineLatest($isMultiLineEnabled, $suggestWithinWords),
                 Publishers.CombineLatest3(
                     $addSpaceAfterAccept,
                     $streamSuggestionsWhileGenerating,
                     $predictAheadWhileTyping
                 )
             )
-        )
-        // The three custom-range fields travel together so they cost one slot in the outer layer.
-        let customRange = Publishers.CombineLatest3(
-            $isUsingCustomWordCountRange,
-            $customWordCountLowWords,
-            $customWordCountHighWords
         )
         // What a press of an accept key does: how much one press takes, whether a double tap takes
         // the rest, and which apps keep their own Accept Entire Suggestion binding instead.
@@ -1725,8 +1664,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
             $perAppShortcutOverrides,
             $tabLeavesSingleLineFields
         )
-        // The outer `CombineLatest4` is full, so these settings share its grouped publisher slot.
-        return Publishers.CombineLatest4(
+        return Publishers.CombineLatest3(
             primary,
             acceptance,
             Publishers.CombineLatest4(
@@ -1734,20 +1672,18 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 $suggestInIntegratedTerminals,
                 $isSurfaceContextEnabled,
                 $isLowPowerModeAutoDisableEnabled
-            ),
-            customRange
+            )
         )
-            .map { primaryTuple, acceptanceTuple, extendedContextTuple, customRangeTuple in
+            .map { primaryTuple, acceptanceTuple, extendedContextTuple in
                 let (combinedSettings, contextToggles, profile, timing) = primaryTuple
-                let (globalState, disabledAppRules, engine, wordCountPreset) = combinedSettings
+                let (globalState, disabledAppRules, engine, tokenLimit) = combinedSettings
                 let (globallyEnabled, pauseState) = globalState
                 let (fastModeEnabled, mirrorPreference, typoToggles) = contextToggles
                 let (suppressOnTypo, offerCorrections, automaticallyFixTypos) = typoToggles
                 let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
                 let (debounce, focusPoll, generationToggles, acceptToggles) = timing
-                let (multiLine, suggestWithinWords, showFollowingWords) = generationToggles
+                let (multiLine, suggestWithinWords) = generationToggles
                 let (addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
-                let (isCustomActive, customLow, customHigh) = customRangeTuple
                 let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
                     acceptanceTuple
                 let (extendedContext, suggestInIntegratedTerminals, surfaceContextEnabled, lowPowerModeAutoDisableEnabled) =
@@ -1759,9 +1695,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     suggestInIntegratedTerminals: suggestInIntegratedTerminals,
                     isLowPowerModeAutoDisableEnabled: lowPowerModeAutoDisableEnabled,
                     selectedEngine: engine,
-                    selectedWordCountPreset: wordCountPreset,
-                    isUsingCustomWordCountRange: isCustomActive,
-                    customWordCountRange: SuggestionWordRange.clamped(low: customLow, high: customHigh),
+                    suggestionTokenLimit: tokenLimit,
                     isSurfaceContextEnabled: surfaceContextEnabled,
                     userName: userName,
                     customRules: customRules,
@@ -1771,8 +1705,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     focusPollIntervalMilliseconds: focusPoll,
                     isMultiLineEnabled: multiLine,
                     suggestWithinWords: suggestWithinWords,
-                    showFollowingWords: showFollowingWords,
-                    addSpaceAfterAccept: addSpaceAfterAccept,
+                        addSpaceAfterAccept: addSpaceAfterAccept,
                     streamSuggestionsWhileGenerating: streamWhileGenerating,
                     predictAheadWhileTyping: predictAhead,
                     isFastModeEnabled: fastModeEnabled,

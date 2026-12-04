@@ -113,11 +113,8 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// Whether the availability gate pauses suggestions during Low Power Mode.
     let isLowPowerModeAutoDisableEnabled: Bool
     let selectedEngine: SuggestionEngineKind
-    let selectedWordCountPreset: SuggestionWordCountPreset
-    /// When true, the generation pipeline uses `customWordCountRange` for the length budget and
-    /// prompt cue; otherwise it falls back to `selectedWordCountPreset.range`.
-    let isUsingCustomWordCountRange: Bool
-    let customWordCountRange: SuggestionWordRange
+    /// How many tokens of a suggestion the ghost may show (see `SuggestionLength`).
+    let suggestionTokenLimit: Int
     /// When true (the default), the request factory may condition prompts on the focused surface
     /// (app class, window title, web domain, field placeholder). Travels in the snapshot so
     /// generation uses the same value the Settings UI shows.
@@ -143,11 +140,6 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// request-timing policy from its current snapshot; matching an already visible tail remains
     /// independent so turning it off does not make ghost text disappear while the user follows it.
     let suggestWithinWords: Bool
-    /// Whether a preview includes following words. Turning this off reveals one word at a time;
-    /// the session keeps the complete prediction ready so finishing that word needs no new request.
-    let showFollowingWords: Bool
-    /// When true (the default), accepting a word also takes punctuation attached to it. When false,
-    /// trailing punctuation is left as its own acceptance part so a single Tab takes the word alone.
     /// When true, an accept that finishes a word and exhausts the suggestion also types a trailing
     /// space so the user can keep typing without pressing Space. Suppressed for text ending in
     /// punctuation, whitespace, or a space-less script. Defaults to false; travels in the snapshot so
@@ -196,20 +188,6 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// double tap lives in the global Accept Entire Suggestion slot, and an app's own binding
     /// replaces that slot there, so these apps never treat a double tap as accept-all.
     let fullAcceptanceOverrideBundleIdentifiers: Set<String>
-
-    /// Single chokepoint that picks between the preset's range and the user's custom range.
-    /// Every downstream consumer (token-budget math, prompt-instruction text, UI labels in the
-    /// playground) should read this rather than poking the preset directly so the custom-range
-    /// toggle stays load-bearing.
-    var effectiveWordRange: SuggestionWordRange {
-        isUsingCustomWordCountRange ? customWordCountRange : selectedWordCountPreset.range
-    }
-
-    /// Whether the words after the next one are shown. "Next word" never shows them: the words it
-    /// decodes ahead stay hidden until a Tab reaches them.
-    var presentsFollowingWords: Bool {
-        showFollowingWords && !effectiveWordRange.showsOneWordAtATime
-    }
 
     /// Whether a quick second Accept Word press accepts the rest of the suggestion in the app with
     /// this bundle identifier. Matching is exact, like `ShortcutResolver`, so this agrees with the

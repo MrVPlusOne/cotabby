@@ -1,14 +1,11 @@
 import Foundation
 
 /// File overview:
-/// The words of a suggestion, as the length rules count them. Space-delimited text splits on
-/// whitespace. A run of Chinese or Japanese has no spaces, so it splits with ICU word breaking, the
-/// same segmentation one Tab accepts (`SuggestionSessionReconciler.nextAcceptanceChunk`). Without
-/// this a Chinese suggestion is always one "word", so the word-count preset can neither stop
-/// decoding at a sentence end nor trim the ghost, and Chinese suggestions ran on into the next
-/// sentence.
+/// The words of a suggestion. Space-delimited text splits on whitespace. A run of Chinese or
+/// Japanese has no spaces, so it splits with ICU word breaking, the same segmentation one Tab
+/// accepts (`SuggestionSessionReconciler.nextAcceptanceChunk`).
 ///
-/// `nonisolated` because the decode loop (`DecodeStopPolicy`) calls it off the main actor.
+/// `nonisolated` so pure rules can call it off the main actor.
 nonisolated enum SuggestionWords {
     /// Word ranges in order. Punctuation between two segmented words belongs to the word before
     /// it, so a clause boundary such as `，` or `。` ends a word just as `,` does in English.

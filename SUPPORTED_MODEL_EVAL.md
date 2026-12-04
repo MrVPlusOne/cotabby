@@ -30,7 +30,7 @@ The default campaign includes:
   cold/prewarmed typing traces. `typing.json` retains first-visible and cancellation measurements.
 
 Use `--workloads word regressions` for a shorter diagnostic campaign. Use `--model base`
-(or repeat `--model`) to isolate catalog entries. `--word-count 4-7` is the default for this
+(or repeat `--model`) to isolate catalog entries. `--token-limit 6` is the default for this
 usability runner; the older phrase CLI still inherits product defaults unless explicitly set.
 The effective length is recorded in each report. Do not compare latency across different lengths.
 
@@ -44,12 +44,12 @@ For a focused, reproducible comparison:
 
 ```sh
 python3 scripts/supported_model_eval.py --model base --workloads word regressions \
-  --variants production compact-language compact-surface --word-count 4-7 \
+  --variants production compact-language compact-surface --token-limit 6 \
   --output build/eval/base-prompt-comparison
 ```
 
-Runtime checks execute once per model, and typing traces inherit and record the chosen word-count
-setting. Each replay owns its `typing.json`; older shared per-model reports are never reused.
+Runtime checks execute once per model, and typing traces inherit and record the chosen token
+limit. Each replay owns its `typing.json`; older shared per-model reports are never reused.
 Workloads run sequentially
 with one inference worker, so different models do not contend with one another. A busy Mac can
 still distort timings. Release builds are required. Each run stages a clean, ad-hoc-signed test host under `/private/tmp`

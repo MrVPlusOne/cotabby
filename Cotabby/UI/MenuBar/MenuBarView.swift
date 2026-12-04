@@ -31,12 +31,10 @@ struct MenuBarView: View {
     @StateObject private var popoverDismisser = MenuBarPopoverDismisser()
     /// One-time "turn off Apple's inline predictions" card, a week into use (see `InlinePredictionNudge`).
     @StateObject private var inlinePredictionNudge = InlinePredictionNudge()
-    /// The certainty stop's controls write the same defaults the llama engine reads on every
-    /// request, so a change applies to the next suggestion without a restart.
+    /// The certainty cutoff writes the defaults the coordinator reads for every new suggestion, so
+    /// a change applies to the next one without a restart.
     @AppStorage(LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
     private var certaintyFloor = LlamaSuggestionEngine.defaultSequenceProbabilityFloor
-    @AppStorage(LlamaSuggestionEngine.keepsFirstWordOverrideKey)
-    private var keepsFirstWord = LlamaSuggestionEngine.defaultKeepsFirstWord
     @AppStorage(LlamaSuggestionEngine.recordsCompletionsKey)
     private var recordsCompletions = true
 
@@ -208,21 +206,13 @@ struct MenuBarView: View {
                 }
 
                 MenuBarPickerRow(title: "Length") {
-                    Picker("Length", selection: lengthChoiceBinding) {
-                        ForEach(menuLengthPresets) { preset in
-                            Text(preset.displayLabel)
-                                .tag(SuggestionLengthChoice.preset(preset))
-                        }
-                        // The longest preset and the custom range stay in the Writing settings pane;
-                        // the menu lists them only while one is in force, so the picker never shows
-                        // a selection it has no row for.
-                        if suggestionSettings.lengthChoice == .custom {
-                            Text("Custom (\(customRangeCompactLabel))")
-                                .tag(SuggestionLengthChoice.custom)
-                        }
+                    Stepper(value: tokenLimitBinding, in: SuggestionLength.tokenLimits) {
+                        Text("\(suggestionSettings.suggestionTokenLimit) tokens")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .help("Show the whole words that fit in this many tokens, always at least one.")
                 }
 
                 if suggestionSettings.selectedEngine == .llamaOpenSource {
@@ -411,16 +401,8 @@ struct MenuBarView: View {
         )
     }
 
-    /// Three everyday lengths. With the certainty stop deciding where most suggestions end, the
-    /// preset mostly sets an upper bound, and four presets plus Custom were more than it needs.
-    private var menuLengthPresets: [SuggestionWordCountPreset] {
-        let common: [SuggestionWordCountPreset] = [.nextWord, .twoToFour, .fourToSeven, .sevenToTwelve]
-        let current = suggestionSettings.selectedWordCountPreset
-        return common.contains(current) || suggestionSettings.lengthChoice == .custom ? common : common + [current]
-    }
-
-    /// "Sure" sets how likely the whole suggestion must stay for decoding to go on (Off at 0%);
-    /// the toggle keeps the first word even when the model is less sure of it.
+    /// "Sure" is the certainty cutoff (Off at 0%): the ghost ends before the word that would make
+    /// what it shows, counted from the caret, less likely than this (see `SuggestionWindow`).
     @ViewBuilder
     private var certaintyControls: some View {
         MenuBarPickerRow(title: "Sure") {
@@ -433,11 +415,8 @@ struct MenuBarView: View {
                     .frame(width: 34, alignment: .trailing)
             }
         }
-        .help("Stop a suggestion before it becomes less likely than this. Higher: shorter and more often right.")
-        Toggle("Always suggest the next word", isOn: $keepsFirstWord)
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .help("Show at least one word even when the model is unsure of it, unless it expects the text to end.")
+        .help("Show only the words the model is at least this sure of, always at least one. Higher: shorter "
+            + "and more often right.")
         HStack {
             Toggle("Record completions", isOn: $recordsCompletions)
                 .toggleStyle(.switch)
@@ -454,15 +433,8 @@ struct MenuBarView: View {
         }
     }
 
-    private var lengthChoiceBinding: Binding<SuggestionLengthChoice> {
-        suggestionSettings.binding(\.lengthChoice) { $0.selectLengthChoice($1) }
-    }
-
-    private var customRangeCompactLabel: String {
-        SuggestionWordRange.clamped(
-            low: suggestionSettings.customWordCountLowWords,
-            high: suggestionSettings.customWordCountHighWords
-        ).compactLabel
+    private var tokenLimitBinding: Binding<Int> {
+        suggestionSettings.binding(\.suggestionTokenLimit) { $0.setSuggestionTokenLimit($1) }
     }
 
     private var selectedModelBinding: Binding<String> {

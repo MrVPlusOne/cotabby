@@ -36,7 +36,7 @@ enum OnboardingTemplateRecommender {
         return ResolvedTemplatePlan(
             engine: engine,
             modelToDownload: model,
-            wordCountPreset: template.wordCountPreset,
+            suggestionTokenLimit: template.suggestionTokenLimit,
             enablesFastMode: template.enablesFastMode,
             enablesMultiLine: template.enablesMultiLine
         )
@@ -69,7 +69,7 @@ enum OnboardingTemplateRecommender {
         return ResolvedTemplatePlan(
             engine: base.engine,
             modelToDownload: currentModel,
-            wordCountPreset: base.wordCountPreset,
+            suggestionTokenLimit: base.suggestionTokenLimit,
             enablesFastMode: base.enablesFastMode,
             enablesMultiLine: base.enablesMultiLine
         )

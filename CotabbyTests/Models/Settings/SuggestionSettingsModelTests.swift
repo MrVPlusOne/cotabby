@@ -84,9 +84,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setOpenAICompatibleBaseURL("https://models.example.com/v1")
             model.setOpenAICompatibleModelName("endpoint-model")
             model.setOpenAICompatibleAPIMode(.completions)
-            model.selectWordCountPreset(.twelveToTwenty)
-            model.setUsingCustomWordCountRange(true)
-            model.setCustomWordCountRange(low: 3, high: 9)
+            model.setSuggestionTokenLimit(20)
             model.setFastModeEnabled(true)
             model.setSuppressCompletionsOnTypo(true)
             model.setOfferTypoCorrections(true)
@@ -98,7 +96,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.setMirrorPreference(.alwaysMirror)
             model.setMultiLineEnabled(true)
             model.setSuggestWithinWords(false)
-            model.setShowFollowingWords(false)
             model.setEmojiPickerEnabled(false)
             model.setMacroExpansionEnabled(false)
             model.setPreferredEmojiSkinTone(.mediumDark)
@@ -131,10 +128,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.openAICompatibleBaseURL, "https://models.example.com/v1")
         XCTAssertEqual(reloaded.openAICompatibleModelName, "endpoint-model")
         XCTAssertEqual(reloaded.openAICompatibleAPIMode, .completions)
-        XCTAssertEqual(reloaded.selectedWordCountPreset, .twelveToTwenty)
-        XCTAssertTrue(reloaded.isUsingCustomWordCountRange)
-        XCTAssertEqual(reloaded.customWordCountLowWords, 3)
-        XCTAssertEqual(reloaded.customWordCountHighWords, 9)
+        XCTAssertEqual(reloaded.suggestionTokenLimit, 20)
         XCTAssertTrue(reloaded.isFastModeEnabled)
         XCTAssertTrue(reloaded.suppressCompletionsOnTypo)
         XCTAssertTrue(reloaded.offerTypoCorrections)
@@ -146,7 +140,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(reloaded.mirrorPreference, .alwaysMirror)
         XCTAssertTrue(reloaded.isMultiLineEnabled)
         XCTAssertFalse(reloaded.suggestWithinWords)
-        XCTAssertFalse(reloaded.showFollowingWords)
         XCTAssertFalse(reloaded.isEmojiPickerEnabled)
         XCTAssertFalse(reloaded.isMacroExpansionEnabled)
         XCTAssertEqual(reloaded.preferredEmojiSkinTone, .mediumDark)
@@ -198,9 +191,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setOpenAICompatibleBaseURL("https://models.example.com/v1")
         model.setOpenAICompatibleModelName("endpoint-model")
         model.setOpenAICompatibleAPIMode(.completions)
-        model.selectWordCountPreset(.fourToSeven)
-        model.setUsingCustomWordCountRange(true)
-        model.setCustomWordCountRange(low: 3, high: 9)
+        model.setSuggestionTokenLimit(20)
         model.setSurfaceContextEnabled(false)
         model.setFastModeEnabled(true)
         model.setSuppressCompletionsOnTypo(false)
@@ -212,7 +203,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setMirrorPreference(.alwaysMirror)
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
-        model.setShowFollowingWords(false)
         model.setEmojiPickerEnabled(false)
         model.setMacroExpansionEnabled(false)
         model.setPreferredEmojiSkinTone(.mediumDark)
@@ -248,10 +238,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.openAICompatibleBaseURL, pristine.openAICompatibleBaseURL)
         XCTAssertEqual(model.openAICompatibleModelName, pristine.openAICompatibleModelName)
         XCTAssertEqual(model.openAICompatibleAPIMode, pristine.openAICompatibleAPIMode)
-        XCTAssertEqual(model.selectedWordCountPreset, pristine.selectedWordCountPreset)
-        XCTAssertEqual(model.isUsingCustomWordCountRange, pristine.isUsingCustomWordCountRange)
-        XCTAssertEqual(model.customWordCountLowWords, pristine.customWordCountLowWords)
-        XCTAssertEqual(model.customWordCountHighWords, pristine.customWordCountHighWords)
+        XCTAssertEqual(model.suggestionTokenLimit, pristine.suggestionTokenLimit)
         XCTAssertEqual(model.isSurfaceContextEnabled, pristine.isSurfaceContextEnabled)
         XCTAssertEqual(model.isFastModeEnabled, pristine.isFastModeEnabled)
         XCTAssertEqual(model.suppressCompletionsOnTypo, pristine.suppressCompletionsOnTypo)
@@ -263,7 +250,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.mirrorPreference, pristine.mirrorPreference)
         XCTAssertEqual(model.isMultiLineEnabled, pristine.isMultiLineEnabled)
         XCTAssertEqual(model.suggestWithinWords, pristine.suggestWithinWords)
-        XCTAssertEqual(model.showFollowingWords, pristine.showFollowingWords)
         XCTAssertEqual(model.isEmojiPickerEnabled, pristine.isEmojiPickerEnabled)
         XCTAssertEqual(model.isMacroExpansionEnabled, pristine.isMacroExpansionEnabled)
         XCTAssertEqual(model.preferredEmojiSkinTone, pristine.preferredEmojiSkinTone)
@@ -492,9 +478,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.pauseSuggestions(for: .indefinitely)
         model.disableApplication(bundleIdentifier: "com.example.app", displayName: "Example")
         model.selectEngine(.appleIntelligence)
-        model.selectWordCountPreset(.fourToSeven)
-        model.setUsingCustomWordCountRange(true)
-        model.setCustomWordCountRange(low: 3, high: 9)
+        model.setSuggestionTokenLimit(20)
         model.setSurfaceContextEnabled(false)
         model.setFastModeEnabled(true)
         model.setMirrorPreference(.alwaysMirror)
@@ -508,7 +492,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setExtendedContext("Glossary")
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
-        model.setShowFollowingWords(false)
         model.setAddSpaceAfterAccept(true)
         model.setStreamSuggestionsWhileGenerating(true)
         model.setPredictAheadWhileTyping(false)
@@ -902,17 +885,13 @@ final class SuggestionSettingsModelTests: XCTestCase {
 
     // MARK: - Clamps
 
-    func test_setCustomWordCountRange_clampsAndOrders() {
+    func test_setSuggestionTokenLimit_clampsToTheAllowedRange() {
         let model = makeModel()
 
-        model.setCustomWordCountRange(low: -10, high: 9_999)
-        XCTAssertEqual(model.customWordCountLowWords, SuggestionWordRange.minimumWord)
-        XCTAssertEqual(model.customWordCountHighWords, SuggestionWordRange.maximumWord)
-
-        // An inverted pair snaps high up to low rather than crossing.
-        model.setCustomWordCountRange(low: 20, high: 5)
-        XCTAssertEqual(model.customWordCountLowWords, 20)
-        XCTAssertEqual(model.customWordCountHighWords, 20)
+        model.setSuggestionTokenLimit(-10)
+        XCTAssertEqual(model.suggestionTokenLimit, SuggestionLength.tokenLimits.lowerBound)
+        model.setSuggestionTokenLimit(9_999)
+        XCTAssertEqual(model.suggestionTokenLimit, SuggestionLength.tokenLimits.upperBound)
     }
 
     func test_ghostTextAppearanceSetters_clampToDocumentedBounds() {
@@ -1051,26 +1030,22 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertTrue(makeModel().suggestWithinWords)
     }
 
-    func test_showFollowingWords_publishesLivePolicyAndResetWithoutDuplicateEmissions() {
+    func test_suggestionTokenLimit_publishesLiveLengthAndResetWithoutDuplicateEmissions() {
         let model = makeModel()
         var snapshots: [SuggestionSettingsSnapshot] = []
         let subscription = model.snapshotPublisher.sink { snapshots.append($0) }
         defer { subscription.cancel() }
 
-        XCTAssertEqual(snapshots.map(\.showFollowingWords), [true])
-        model.setShowFollowingWords(false)
-        XCTAssertEqual(snapshots.map(\.showFollowingWords), [true, false])
+        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [6])
+        model.setSuggestionTokenLimit(10)
+        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [6, 10])
         XCTAssertEqual(snapshots.last, model.snapshot)
-        XCTAssertFalse(model.domainSettings.completion.showFollowingWords)
-        XCTAssertTrue(model.snapshot.suggestWithinWords, "Preview length must not change generation timing")
 
-        model.setShowFollowingWords(false)
-        XCTAssertEqual(snapshots.count, 2, "A repeated toggle value must not restart suggestion work")
+        model.setSuggestionTokenLimit(10)
+        XCTAssertEqual(snapshots.count, 2, "A repeated value must not restart suggestion work")
 
         model.resetToDefaults()
-        XCTAssertEqual(snapshots.map(\.showFollowingWords), [true, false, true])
-        XCTAssertEqual(snapshots.last, model.snapshot)
-        XCTAssertTrue(makeModel().showFollowingWords)
+        XCTAssertEqual(snapshots.map(\.suggestionTokenLimit), [6, 10, 6])
     }
 
     func test_snapshotPublisher_emitsCurrentStateThenDistinctChangesOnly() {
@@ -1100,11 +1075,9 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(snapshots.last?.isTemporarilyPaused, false)
         XCTAssertTrue(model.isGloballyEnabled)
 
-        // A custom-range edit flows into the snapshot pre-clamped.
-        model.setUsingCustomWordCountRange(true)
-        model.setCustomWordCountRange(low: 2, high: 200)
-        XCTAssertEqual(snapshots.last?.customWordCountRange, SuggestionWordRange(lowWords: 2, highWords: 50))
-        XCTAssertEqual(snapshots.last?.isUsingCustomWordCountRange, true)
+        // A length edit flows into the snapshot pre-clamped.
+        model.setSuggestionTokenLimit(200)
+        XCTAssertEqual(snapshots.last?.suggestionTokenLimit, SuggestionLength.tokenLimits.upperBound)
 
         // The fourth grouped publisher must map to the matching snapshot field.
         XCTAssertEqual(snapshots.last?.isLowPowerModeAutoDisableEnabled, true)
@@ -1132,7 +1105,7 @@ final class SuggestionSettingsModelTests: XCTestCase {
         defer { subscription.cancel() }
 
         model.selectEngine(.appleIntelligence)
-        model.selectWordCountPreset(.fourToSeven)
+        model.setSuggestionTokenLimit(10)
         model.disableApplication(bundleIdentifier: "com.example.blocked", displayName: "Blocked")
         model.pauseSuggestions(for: .indefinitely)
         model.setFastModeEnabled(false)
@@ -1146,7 +1119,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setSpellingDictionary(.german, enabled: true)
         model.setMultiLineEnabled(true)
         model.setSuggestWithinWords(false)
-        model.setShowFollowingWords(true)
         model.setAddSpaceAfterAccept(true)
         model.setStreamSuggestionsWhileGenerating(true)
         model.setPredictAheadWhileTyping(false)
@@ -1158,14 +1130,12 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.setSuggestInIntegratedTerminals(true)
         model.setSurfaceContextEnabled(false)
         model.setLowPowerModeAutoDisableEnabled(false)
-        model.setUsingCustomWordCountRange(true)
-        model.setCustomWordCountRange(low: 3, high: 9)
 
         let published = try XCTUnwrap(latest)
         XCTAssertEqual(published, model.snapshot)
 
         XCTAssertEqual(published.selectedEngine, .appleIntelligence)
-        XCTAssertEqual(published.selectedWordCountPreset, .fourToSeven)
+        XCTAssertEqual(published.suggestionTokenLimit, 10)
         XCTAssertEqual(published.disabledAppBundleIdentifiers, ["com.example.blocked"])
         XCTAssertEqual(published.isGloballyEnabled, true)
         XCTAssertEqual(published.isTemporarilyPaused, true)
@@ -1180,7 +1150,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.enabledSpellingDictionaryCodes, ["en", "de"])
         XCTAssertEqual(published.isMultiLineEnabled, true)
         XCTAssertEqual(published.suggestWithinWords, false)
-        XCTAssertEqual(published.showFollowingWords, true)
         XCTAssertEqual(published.addSpaceAfterAccept, true)
         XCTAssertEqual(published.streamSuggestionsWhileGenerating, true)
         XCTAssertEqual(published.predictAheadWhileTyping, false)
@@ -1191,8 +1160,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.suggestInIntegratedTerminals, true)
         XCTAssertEqual(published.isSurfaceContextEnabled, false)
         XCTAssertEqual(published.isLowPowerModeAutoDisableEnabled, false)
-        XCTAssertEqual(published.isUsingCustomWordCountRange, true)
-        XCTAssertEqual(published.customWordCountRange, SuggestionWordRange(lowWords: 3, highWords: 9))
     }
 
     func test_invertedGhostFontBoundsOnDiskAreRepairedOnLoad() {

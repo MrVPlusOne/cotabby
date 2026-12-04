@@ -42,24 +42,4 @@ final class SuggestionEngineModelsTests: XCTestCase {
         XCTAssertEqual(rules, [DisabledApplicationRule(bundleIdentifier: "com.example.app", displayName: "Example")])
         XCTAssertEqual(rules.first?.id, "com.example.app")
     }
-
-    // MARK: - SuggestionSettingsSnapshot
-
-    func test_effectiveWordRange_usesPresetUnlessCustomRangeIsActive() {
-        let custom = SuggestionWordRange(lowWords: 3, highWords: 9)
-
-        let presetSnapshot = CotabbyTestFixtures.settingsSnapshot(
-            selectedWordCountPreset: .fourToSeven,
-            isUsingCustomWordCountRange: false,
-            customWordCountRange: custom
-        )
-        XCTAssertEqual(presetSnapshot.effectiveWordRange, SuggestionWordCountPreset.fourToSeven.range)
-
-        let customSnapshot = CotabbyTestFixtures.settingsSnapshot(
-            selectedWordCountPreset: .fourToSeven,
-            isUsingCustomWordCountRange: true,
-            customWordCountRange: custom
-        )
-        XCTAssertEqual(customSnapshot.effectiveWordRange, custom)
-    }
 }

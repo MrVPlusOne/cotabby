@@ -192,28 +192,17 @@ struct LlamaGenerationOptions: Equatable, Sendable {
     /// Average per-token log-probability below which a completion is suppressed as low-confidence.
     /// Defaults to -infinity, which disables suppression entirely.
     var confidenceFloor: Double = -.infinity
-    /// Joint probability below which decoding stops before the next token (see
-    /// `CertaintyStopPolicy`). Zero turns the stop off.
+    /// The certainty cutoff in force (see `SuggestionWindow`). Decoding never stops on it: the ghost
+    /// applies it to the decoded tokens' probabilities, which a floor above zero needs computed.
     var sequenceProbabilityFloor: Double = 0
-    /// Lets the certainty stop cut only after the first whole word (see `CertaintyStopPolicy`).
-    var keepsFirstWord: Bool = false
     /// Records a `GenerationTrace` for the completion log; needs per-token probabilities.
     var recordsTrace: Bool = false
     /// Whether the engine should compute per-token log-probabilities at all. They cost two
-    /// O(vocab) passes per token and only the confidence gate and the certainty stop read them.
+    /// O(vocab) passes per token and only the confidence gate, the certainty cutoff and the trace
+    /// read them; without them every token reads as certain.
     nonisolated var computesLogprob: Bool {
         confidenceFloor > -.infinity || sequenceProbabilityFloor > 0 || recordsTrace
     }
-
-    /// Minimum tokens generated before the sentence-boundary early stop may fire. Guards against
-    /// degenerate instant stops (e.g. a lone leading period). Lives here so length presets can tune
-    /// the floor without reaching into `DecodeStopPolicy`; the default preserves prior behavior.
-    var sentenceStopMinimumTokens: Int = 2
-    /// Minimum whitespace-separated words before the sentence-boundary early stop may fire; the
-    /// word-count preset's lower bound, so short sentence ends do not cut a suggestion to one word.
-    var sentenceStopMinimumWords: Int = 0
-    /// The preset's maximum word count; decoding stops once a word past it begins. Zero: no limit.
-    var sentenceStopMaximumWords: Int = 0
 
     /// Stop decoding the moment the raw distribution's most-likely next token is end-of-generation,
     /// even when the stochastic sampler drew something else. The model's top choice being "stop"
@@ -234,6 +223,12 @@ struct LlamaGenerationOutput: Equatable, Sendable {
     let suppressedByLowConfidence: Bool
     /// Token-level record for the completion log; nil unless `recordsTrace` was set.
     var trace: GenerationTrace?
+    /// Every generated token with its probability (1 when probabilities were not computed), so the
+    /// ghost can count tokens and apply the certainty cutoff (see `SuggestionWindow`).
+    var tokens: [GenerationTrace.Token] = []
+    /// True when decoding ran to the token budget: more text may follow, and the last word may be
+    /// cut off.
+    var reachedTokenLimit = false
 }
 
 /// The concrete runtime assets selected during bootstrap after checking available model files.

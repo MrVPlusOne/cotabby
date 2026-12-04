@@ -169,7 +169,7 @@ def show_plan(args):
         print(f"  {category}: {count:,} checkpoints")
     print("Primary score: exact next word before its first letter; suppressed output is a miss.")
     print(f"Selection: split={getattr(args, 'split', 'all')}; split seed={getattr(args, 'split_seed', 1337)}; screen phrases/category={getattr(args, 'screen_per_category', 20)}")
-    print(f"Prompt: {getattr(args, 'prompt_variant', 'production')}; profile: {getattr(args, 'profile', 'plain')}; word count: {getattr(args, 'word_count', None) or 'product default'}")
+    print(f"Prompt: {getattr(args, 'prompt_variant', 'production')}; profile: {getattr(args, 'profile', 'plain')}; token limit: {getattr(args, 'token_limit', None) or 'product default'}")
     if overrides:
         print("Sampling overrides:", json.dumps(overrides, sort_keys=True))
     return phrases
@@ -532,7 +532,7 @@ def run(args):
         "workerCount": workers,
         "promptVariant": getattr(args, "prompt_variant", "production"),
         "profile": getattr(args, "profile", "plain"),
-        "wordCountPreset": getattr(args, "word_count", None) or "product default",
+        "tokenLimit": getattr(args, "token_limit", None) or "product default",
         "corpusPath": str(corpus_path.resolve()),
         "samplingOverrides": overrides,
         "selection": {"split": args.split, "splitSeed": args.split_seed, "screenPerCategory": args.screen_per_category,
@@ -603,12 +603,10 @@ def run(args):
             "COTABBY_PHRASE_SPLIT": args.split, "COTABBY_PHRASE_SPLIT_SEED": str(args.split_seed),
             "COTABBY_PHRASE_SCREEN_PER_CATEGORY": str(args.screen_per_category),
         }
-        if getattr(args, "word_count", None):
-            environment["COTABBY_PHRASE_WORD_COUNT"] = args.word_count
+        if getattr(args, "token_limit", None):
+            environment["COTABBY_PHRASE_TOKEN_LIMIT"] = str(args.token_limit)
         if getattr(args, "sequence_probability_floor", None) is not None:
             environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] = str(args.sequence_probability_floor)
-        if getattr(args, "keep_first_word", None) is not None:
-            environment["COTABBY_PHRASE_KEEP_FIRST_WORD"] = args.keep_first_word
         typing_artifact = host.parent / "typing.json"
         if getattr(args, "runtime_checks", False):
             environment["COTABBY_TYPING_OUTPUT"] = str(typing_artifact)
@@ -658,8 +656,8 @@ def run(args):
     for field, attribute in (("promptVariant", "prompt_variant"), ("profile", "profile")):
         if hasattr(args, attribute) and report["metadata"].get("configuration", {}).get(field) != getattr(args, attribute):
             raise RuntimeError(f"Test host ignored {attribute}; rebuild the test bundle")
-    if getattr(args, "word_count", None) and report["metadata"].get("configuration", {}).get("wordCountPreset") != args.word_count:
-        raise RuntimeError("Test host ignored word-count preset; rebuild the test bundle")
+    if getattr(args, "token_limit", None) and report["metadata"].get("configuration", {}).get("tokenLimit") != str(args.token_limit):
+        raise RuntimeError("Test host ignored the token limit; rebuild the test bundle")
     if hashlib.sha256(corpus_path.read_bytes()).hexdigest() != manifest["corpusSHA256"]:
         raise RuntimeError("Corpus changed during replay; do not use this run")
     if "corpusSHA256" in report["metadata"] and report["metadata"]["corpusSHA256"] != manifest["corpusSHA256"]:
@@ -797,7 +795,8 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("--corpus", type=pathlib.Path, help="Explicit version-2 regression corpus; default is the canonical 1337 scenarios")
         command.add_argument("--prompt-variant", choices=("production", "content-only", "compact-surface", "compact-language"), default="production", help="Test-only ablation: content-only omits surface/profile/language hints, retaining screen text")
-        command.add_argument("--word-count", choices=("1", "2-4", "4-7", "7-12", "12-20"), help="Explicit completion length; omitted inherits product defaults")
+        command.add_argument("--token-limit", type=int, choices=range(1, 33), metavar="1-32",
+                             help="Tokens of each suggestion the ghost may show; omitted inherits the product default")
         command.add_argument("--profile", choices=("plain", "personalized"), default="plain", help="personalized includes a synthetic name and English language preference")
         command.add_argument("--mode", choices=("word", "character"), default="word")
         command.add_argument("--context", choices=("none", "screen", "paired"), default="paired")
@@ -831,9 +830,7 @@ def main():
             command.add_argument("--label", default="baseline")
             command.add_argument("--runtime-checks", action="store_true", help="Also verify cache restoration, cancellation and streamed typing with the selected model")
             command.add_argument("--sequence-probability-floor", type=float,
-                                 help="Certainty stop: end a suggestion before the token that takes its joint probability below this; 0 turns it off; omitted uses the product default")
-            command.add_argument("--keep-first-word", choices=("0", "1"),
-                                 help="Never let the certainty stop cut before the first whole word; omitted uses the product default")
+                                 help="Certainty cutoff: the ghost ends before the word that takes the joint probability of what it shows below this (its first word always shows); 0 turns it off; omitted uses the product default")
             command.add_argument("--skip-build", action="store_true",
                                  help="Reuse a successful CLI build only if source and app/test fingerprints still match")
     command = commands.add_parser("compare")

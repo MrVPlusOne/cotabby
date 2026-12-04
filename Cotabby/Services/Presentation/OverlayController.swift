@@ -685,15 +685,12 @@ final class OverlayController: SuggestionOverlayControlling {
         else {
             return false
         }
-        // Within the drawn text the rest must be the ghost's own. Once the drawn text is used up,
-        // what follows is the next word "Next word" decoded ahead, which starts exactly where the
-        // drawn text ends: lay it out from the same caret box, like the rest of a slide. Re-placing
-        // it from the session's first caret drew it over the text just typed.
-        if newConsumed < full.length {
-            guard full.substring(from: newConsumed) == remainingText else { return false }
-        } else {
-            session.fullText = full.substring(to: newConsumed) + remainingText
-        }
+        // The rest of the drawn text must stay the ghost's own. An accept can also reveal words
+        // decoded ahead after it (`SuggestionWindow`); they start exactly where the drawn text
+        // ends, so lay them out from the same caret box, like the rest of a slide. Re-placing them
+        // from the session's first caret drew them over the text just typed.
+        guard remainingText.hasPrefix(full.substring(from: newConsumed)) else { return false }
+        session.fullText = full.substring(to: newConsumed) + remainingText
         session.consumedUTF16 = newConsumed
         guard let layout = makeLayout(for: session) else {
             return false

@@ -82,30 +82,49 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: "cotabbySuggestWithinWords") as? Bool, true)
     }
 
-    func test_showFollowingWords_preservesDefaultUserChoiceAndReset() async {
+    func test_suggestionTokenLimit_defaultsSavesClampedAndResets() async {
         let defaults = IsolatedUserDefaults.make()
         let store = SuggestionSettingsStore(userDefaults: defaults)
 
-        XCTAssertTrue(store.load(configuration: .standard).showFollowingWords)
-        XCTAssertEqual(defaults.object(forKey: "cotabbyShowFollowingWords") as? Bool, true)
-
-        store.saveShowFollowingWords(false)
-        XCTAssertFalse(store.load(configuration: .standard).showFollowingWords)
-        XCTAssertEqual(defaults.object(forKey: "cotabbyShowFollowingWords") as? Bool, false)
-
-        XCTAssertTrue(store.resetToDefaults(configuration: .standard).showFollowingWords)
-        XCTAssertEqual(defaults.object(forKey: "cotabbyShowFollowingWords") as? Bool, true)
+        XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, 6)
+        store.saveSuggestionTokenLimit(10)
+        XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, 10)
+        store.saveSuggestionTokenLimit(500)
+        XCTAssertEqual(store.load(configuration: .standard).suggestionTokenLimit, SuggestionLength.tokenLimits.upperBound)
+        XCTAssertEqual(store.resetToDefaults(configuration: .standard).suggestionTokenLimit, 6)
     }
 
-    // MARK: - Word-count preset migration (#475)
+    // MARK: - Retired word-count length settings
 
-    func test_load_migratesRetiredShortPresetToFourToSeven() async {
+    /// A length chosen before the token limit carries over: a preset as its equivalent, a custom
+    /// range by its upper bound, and the pre-split "3-7" preset like "4-7".
+    func test_load_carriesARetiredWordCountLengthOverToTheTokenLimit() async {
+        let cases: [(preset: String?, custom: (using: Bool, high: Int)?, expected: Int)] = [
+            ("1", nil, 3),
+            ("2-4", nil, 6),
+            ("3-7", nil, 10),
+            ("12-20", nil, 26),
+            ("4-7", (true, 15), 20),
+            ("4-7", (false, 15), 10)
+        ]
+        for testCase in cases {
+            let defaults = IsolatedUserDefaults.make()
+            defaults.set(testCase.preset, forKey: "cotabbySelectedWordCountPreset")
+            if let custom = testCase.custom {
+                defaults.set(custom.using, forKey: "cotabbyUsingCustomWordCountRange")
+                defaults.set(custom.high, forKey: "cotabbyCustomWordCountHighWords")
+            }
+            let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
+            XCTAssertEqual(data.suggestionTokenLimit, testCase.expected, "\(testCase)")
+        }
+    }
+
+    /// Once a token limit is saved, the retired settings no longer decide it.
+    func test_load_prefersTheSavedTokenLimitOverRetiredSettings() async {
         let defaults = IsolatedUserDefaults.make()
-        defaults.set("3-7", forKey: "cotabbySelectedWordCountPreset")
-
-        let data = SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard)
-
-        XCTAssertEqual(data.selectedWordCountPreset, .fourToSeven)
+        defaults.set("12-20", forKey: "cotabbySelectedWordCountPreset")
+        defaults.set(4, forKey: "cotabbySuggestionTokenLimit")
+        XCTAssertEqual(SuggestionSettingsStore(userDefaults: defaults).load(configuration: .standard).suggestionTokenLimit, 4)
     }
 
     // MARK: - Indicator mode vs legacy bool
@@ -834,9 +853,8 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveOpenAICompatibleBaseURL("https://example.com/v1")
         store.saveOpenAICompatibleModelName("remote-model")
         store.saveOpenAICompatibleAPIMode(.completions)
-        store.saveSelectedWordCountPreset(.fourToSeven)
-        store.saveUsingCustomWordCountRange(true)
-        store.saveCustomWordCountRange(low: 3, high: 9)
+        store.saveSuggestionTokenLimit(20)
+        defaults.set("12-20", forKey: "cotabbySelectedWordCountPreset")
         store.saveSurfaceContextEnabled(false)
         store.saveFastModeEnabled(true)
         store.saveSuppressCompletionsOnTypo(false)
@@ -884,5 +902,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         XCTAssertEqual(afterReset, pristine)
         XCTAssertEqual(store.load(configuration: .standard), pristine, "reset must persist for the next launch")
         XCTAssertNil(defaults.object(forKey: "cotabbyResponseLanguage"), "the legacy key must be scrubbed too")
+        XCTAssertNil(defaults.object(forKey: "cotabbySelectedWordCountPreset"), "a retired length must not come back")
     }
 }
