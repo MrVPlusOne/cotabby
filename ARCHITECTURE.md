@@ -150,7 +150,11 @@ and cohesive mutable sub-state to smaller boundaries:
   accepts use up the lookahead, the model keeps decoding from its own last token with the
   suggestion's prompt unchanged (`refillIfRunningLow`, `LlamaRuntimeCore.continueGeneration`):
   the prompt stays frozen while the user accepts or types what is shown, and is rebuilt only
-  when they type something else or leave the field.
+  when they type something else or leave the field. A suggestion used up while more of it is on
+  its way (a refill, or the stream behind an early first word) waits for it, holding the accept
+  key, instead of asking again from the caret. Across requests in one field the screen text and
+  the writing samples stay pinned; a pause in typing refreshes them and reads the new prompt in
+  ahead of time.
 - [SuggestionWorkController.swift](Cotabby/Services/Suggestion/State/SuggestionWorkController.swift):
   debounce/generation tasks and monotonically increasing work IDs.
 - [SuggestionInteractionState.swift](Cotabby/Services/Suggestion/State/SuggestionInteractionState.swift):

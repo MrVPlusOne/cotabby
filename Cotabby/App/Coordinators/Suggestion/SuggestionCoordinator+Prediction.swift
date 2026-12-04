@@ -326,7 +326,7 @@ extension SuggestionCoordinator {
     func refillIfRunningLow(_ session: ActiveSuggestionSession) {
         guard refillTask == nil, session.isOpen, let length = session.length, case .continuation = session.kind,
               let source = refillSource, source.fullText == session.fullText,
-              session.tokensBeyondVisibleText < SuggestionLength.lookaheadTokens,
+              session.isExhausted || session.tokensBeyondVisibleText < SuggestionLength.lookaheadTokens,
               !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
         let suggestionEngine = suggestionEngine
         let maxTokens = max(length.tokenLimit, SuggestionLength.lookaheadTokens)
@@ -345,6 +345,7 @@ extension SuggestionCoordinator {
             refillSource = nil
             completionLog?.noteRefill(dropped: true, resumedInPlace: false)
             CotabbyLogger.suggestion.info("A refill could not continue the suggestion", metadata: ["stage": .string("refill-dropped")])
+            finishWaitingForExtension()
             return
         }
         let shownBefore = interactionState.activeSession?.remainingText
@@ -369,6 +370,48 @@ extension SuggestionCoordinator {
             reconcileActiveSession(with: focusModel.snapshot)
         }
         if !result.text.isEmpty { refillIfRunningLow(extended) }
+        finishWaitingForExtension()
+    }
+
+    /// True while more of `session` is on its way: the stream behind its first word is still
+    /// running, or its open buffer can be refilled. A used-up session then waits for it (Jiayi,
+    /// Dec 4) instead of ending, so typing or Tabbing through a suggestion never starts a new
+    /// request from the caret while the user is still following it.
+    func isAwaitingExtension(_ session: ActiveSuggestionSession) -> Bool {
+        if let workID = streamedSessionWorkID, workController.isCurrent(workID) { return true }
+        return session.isOpen && refillSource?.fullText == session.fullText
+    }
+
+    /// Holds a used-up session for the rest of its suggestion: the ghost hides, the accept key
+    /// stays owned and a press is queued (`flushQueuedPostExhaustionAcceptIfNeeded`), and the
+    /// refill runs if it is not already.
+    func waitForExtension(of session: ActiveSuggestionSession) {
+        if overlayState.isVisible {
+            hideOverlay(reason: "Overlay hidden while the rest of the suggestion is decoded.")
+        }
+        state = .generating
+        armPostExhaustionAcceptance()
+        refillIfRunningLow(session)
+    }
+
+    /// After an extension landed (or failed): a session that now has words shows them and takes a
+    /// press queued meanwhile; one still used up ends unless more is still on its way.
+    func finishWaitingForExtension() {
+        guard let session = interactionState.activeSession, !session.kind.isCorrection else { return }
+        guard session.isExhausted else {
+            if state == .generating {
+                state = .ready
+                reconcileActiveSession(with: focusModel.snapshot)
+            }
+            flushQueuedPostExhaustionAcceptIfNeeded()
+            return
+        }
+        guard !isAwaitingExtension(session) else { return }
+        completeActiveSuggestion(
+            reason: "Overlay hidden because the suggestion ended where its decode did.",
+            scheduleNextPrediction: true, stage: "extension-ended",
+            message: "The rest of the suggestion did not come; asking again."
+        )
     }
 
     func cancelRefill() {
@@ -457,20 +500,31 @@ extension SuggestionCoordinator {
     /// revoked permission must withhold an excerpt captured while it was still granted.
     /// While the user types, the text a request started with is kept (see `ScreenTextPin`).
     func screenExcerpt(for context: FocusedInputContext) -> String? {
-        let live = permissionManager.screenRecordingGranted ? visualContextCoordinator.excerpt(for: context) : nil
+        guard permissionManager.screenRecordingGranted else {
+            screenTextPin.clear()
+            return nil
+        }
         return screenTextPin.text(
             for: FocusedInputIdentity(elementIdentifier: context.elementIdentifier, focusChangeSequence: context.focusChangeSequence),
-            live: live, at: ProcessInfo.processInfo.systemUptime
+            live: visualContextCoordinator.excerpt(for: context)
         )
     }
 
-    /// At a pause in typing, reads a newer screen text into the model in the background, so the
-    /// next keystroke does not pay for rereading the prompt.
+    /// At a pause in typing, refreshes the pinned screen text and writing samples, and when either
+    /// changed reads the new prompt into the model in the background, so the next request does not
+    /// pay for rereading it. These are the only changes to those sections within a field (Jiayi,
+    /// Dec 4). Skipped while the shown suggestion can still grow: reading another prompt in would
+    /// give up the decode its refills continue.
     func readNewerScreenTextIfPaused() {
-        guard state != .generating, let raw = focusModel.snapshot.context else { return }
+        guard state != .generating, let raw = focusModel.snapshot.context,
+              !(interactionState.activeSession.map(isAwaitingExtension) ?? false) else { return }
         let context = FocusedInputContext(snapshot: raw, generation: 0)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !screenTextPin.isTyping(at: now) else { return }
         let live = permissionManager.screenRecordingGranted ? visualContextCoordinator.excerpt(for: context) : nil
-        guard screenTextPin.hasNewerText(for: raw.identity, live: live, at: ProcessInfo.processInfo.systemUptime) else { return }
+        let screenChanged = screenTextPin.refresh(for: raw.identity, live: live, at: now)
+        let samplesChanged = refreshHistoryPin(for: context)
+        guard screenChanged || samplesChanged else { return }
         prewarmEngineForCurrentField(rawContext: raw)
     }
 
@@ -1020,7 +1074,10 @@ extension SuggestionCoordinator {
         // decide whether the first offer is held to a word ending, as for any final result.
         guard fullText.count > session.fullText.count, fullText.hasPrefix(session.fullText),
               case let .show(visible, wordOnly) = completionPresentation(text: fullText, context: session.baseContext, isFinal: true)
-        else { return true }
+        else {
+            finishWaitingForExtension()
+            return true
+        }
         let isOpen = result.reachedTokenLimit
         let extended = ActiveSuggestionSession(
             baseContext: session.baseContext, fullText: fullText,
@@ -1039,6 +1096,7 @@ extension SuggestionCoordinator {
             rawOutput: result.rawText, normalizedOutput: extended.remainingText
         )
         refillIfRunningLow(extended)
+        finishWaitingForExtension()
         return true
     }
 
@@ -1273,6 +1331,9 @@ extension SuggestionCoordinator {
     ) {
         latestGenerationNumber = liveContext.generation
 
+        if reconciledSession.isExhausted, isAwaitingExtension(reconciledSession) {
+            return
+        }
         if reconciledSession.isExhausted {
             markPreparedContinuationCommitted(after: reconciledSession)
             completeActiveSuggestion(

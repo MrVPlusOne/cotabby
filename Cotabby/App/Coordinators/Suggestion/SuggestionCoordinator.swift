@@ -138,6 +138,8 @@ final class SuggestionCoordinator: ObservableObject {
     /// Typing that matches that word keeps the work running, and the final result then extends
     /// the session in place (`extendStreamedSession`) instead of being dropped as stale.
     var streamedSessionWorkID: UInt64?
+    /// The writing samples requests in a field use (`historyExamples(for:)`).
+    var historyPin: (fieldKey: UInt64, examples: [String])?
     /// Set when a full acceptance commits its final chunk; consumed by the next `apply`. Lets the
     /// coordinator drop a regeneration that only re-proposes the just-accepted tail before the host
     /// publishes the insert, the Chromium AX-publish race that otherwise loops accept/regenerate/
@@ -203,9 +205,22 @@ final class SuggestionCoordinator: ObservableObject {
 
     /// Examples of the user's past writing for this field, for every request built from it.
     /// Every request kind (ordinary, speculative, continuation, prewarm) passes the same examples so
-    /// their prompts share one head and the llama KV cache stays reusable between them.
+    /// their prompts share one head and the llama KV cache stays reusable between them. They are
+    /// pinned per field like the screen text (`ScreenTextPin`): chosen when the field's first request
+    /// is built, and changed only by `refreshHistoryPin` at a pause in typing.
     func historyExamples(for context: FocusedInputContext) -> [String] {
-        historyProvider?.historyExamples(for: context, engine: settingsSnapshot.selectedEngine) ?? []
+        if let historyPin, historyPin.fieldKey == context.focusedInputIdentityKey { return historyPin.examples }
+        let examples = historyProvider?.historyExamples(for: context, engine: settingsSnapshot.selectedEngine) ?? []
+        historyPin = (context.focusedInputIdentityKey, examples)
+        return examples
+    }
+
+    /// Chooses the field's writing samples again for its current text. True when they changed.
+    func refreshHistoryPin(for context: FocusedInputContext) -> Bool {
+        let examples = historyProvider?.historyExamples(for: context, engine: settingsSnapshot.selectedEngine) ?? []
+        guard historyPin?.fieldKey != context.focusedInputIdentityKey || historyPin?.examples != examples else { return false }
+        historyPin = (context.focusedInputIdentityKey, examples)
+        return true
     }
 
     init(

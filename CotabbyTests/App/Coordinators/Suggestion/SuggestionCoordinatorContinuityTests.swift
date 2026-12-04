@@ -247,6 +247,69 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
+    /// A Tab that takes the only word a stream has shown keeps the session for the stream's final
+    /// result instead of asking again from the caret; a Tab pressed meanwhile is held, then takes
+    /// the next word once the result arrives.
+    func testTabTakingAStreamsOnlyWordWaitsForItsResult() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false
+            )
+        ))
+        let gate = ResultGate()
+        defer { gate.resume(text: "world again today"); rig.coordinator.stop() }
+        rig.engine.partialTexts = ["world ag"]
+        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
+        XCTAssertEqual(rig.interactionState.activeSession?.isExhausted, true, "kept, used up, for the result")
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion(), "a Tab meanwhile is held, not passed to the host")
+
+        gate.resume(text: "world again today")
+        await waitUntil { rig.inserter.insertedChunks.count == 2 }
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world", " again"])
+        XCTAssertEqual(rig.engine.requests.count, 1, "the stream's own result continues the suggestion")
+    }
+
+    /// Accepting the last shown word of an open buffer waits for its refill instead of ending the
+    /// suggestion and asking again from the caret.
+    func testAcceptingTheLastShownWordWaitsForTheRefill() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 3, debounceMilliseconds: 1)
+        ))
+        rig.engine.resultProvider = { request in
+            var result = SuggestionResult(generation: request.generation, rawText: "there my good friend",
+                                          text: "there my good friend", latency: 0.01)
+            result.reachedTokenLimit = true
+            result.continuation = Self.continuation(of: request, text: "there my good friend")
+            return result
+        }
+        let refill = ResultGate()
+        rig.engine.continuationProvider = { continuation, _ in await refill.wait(for: continuation.request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession != nil }
+        var text = "Hello "
+        for _ in 0..<3 {
+            let before = rig.inserter.insertedChunks.count
+            XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+            text += rig.inserter.insertedChunks.dropFirst(before).joined()
+            rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: text))
+        }
+        XCTAssertEqual(text, "Hello there my good")
+        XCTAssertEqual(rig.interactionState.activeSession?.isExhausted, true, "the half word friend waits for the refill")
+
+        await waitUntil { refill.isWaiting }
+        refill.resume(text: " and more")
+        await waitUntil { rig.interactionState.activeSession?.remainingText == " friend and" }
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
     func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),

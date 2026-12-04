@@ -108,6 +108,11 @@ extension SuggestionCoordinator {
         guard let activeSession = interactionState.activeSession else {
             return handleAcceptWithoutActiveSession(keyName: keyName)
         }
+        // The rest of this suggestion is still being decoded (`waitForExtension`): hold the key
+        // for it, as after a final accept, instead of letting it reach the host.
+        if activeSession.isExhausted, isAwaitingExtension(activeSession) {
+            return handleAcceptWithoutActiveSession(keyName: keyName)
+        }
 
         // Corrections commit as a unit: Tab and the full-accept key both swap the typo'd word for
         // the corrected one in one gesture. Partial acceptance would be incoherent because the
@@ -217,16 +222,23 @@ extension SuggestionCoordinator {
         lastAcceptanceAt = ProcessInfo.processInfo.systemUptime
         focusModel.invalidateTransientCaretCaches()
 
-        let willExhaust = sessionForAcceptance.advancing(by: acceptedChunk.count).isExhausted
-        if preparedContinuation == nil, willExhaust {
+        // Taking the last shown word while more of the suggestion is on its way (the stream behind
+        // its first word, or a refill) keeps the session for it instead of asking again: a new
+        // request from the caret would be a new guess, not the rest of this one.
+        let waitsForExtension = sessionForAcceptance.advancing(by: acceptedChunk.count).isExhausted
+            && isAwaitingExtension(sessionForAcceptance)
+        if preparedContinuation == nil, !waitsForExtension,
+           sessionForAcceptance.advancing(by: acceptedChunk.count).isExhausted {
             prepareContinuation(after: sessionForAcceptance, rawContext: rawContext)
         }
-        // A Tab on a stream's early first word that leaves more of it keeps that stream, whose final
-        // result then extends the session (`extendStreamedSession`), like typing the word does.
-        let keepsStream = !willExhaust && (streamedSessionWorkID.map { workController.isCurrent($0) } ?? false)
+        // A Tab on a stream's early first word keeps that stream, whose final result then extends
+        // the session (`extendStreamedSession`), like typing the word does.
+        let keepsStream = streamedSessionWorkID.map { workController.isCurrent($0) } ?? false
         if !keepsStream { cancelPredictionWork(preservingContinuation: true) }
 
-        switch interactionState.commitAcceptedChunk(acceptedChunk, session: sessionForAcceptance) {
+        switch interactionState.commitAcceptedChunk(
+            acceptedChunk, session: sessionForAcceptance, keepingExhausted: waitsForExtension
+        ) {
         case .exhausted:
             let hasPreparedContinuation = markPreparedContinuationCommitted(after: sessionForAcceptance)
             latestGenerationNumber = liveContext.generation
@@ -274,6 +286,12 @@ extension SuggestionCoordinator {
             // same path typing uses) makes the regeneration read the settled text and return a genuine
             // next suggestion, or nothing.
             schedulePredictionAfterHostPublishDelay()
+            return true
+
+        case let .advanced(advancedSession) where advancedSession.isExhausted:
+            latestGenerationNumber = liveContext.generation
+            schedulePostInsertionRefresh()
+            waitForExtension(of: advancedSession)
             return true
 
         case let .advanced(advancedSession):
@@ -662,10 +680,8 @@ extension SuggestionCoordinator {
                 state = .generating
                 return true
             }
-            if keepsStream {
-                // The stream's final result continues this session; keep it for that.
-                hideOverlay(reason: "Overlay hidden while the stream behind the typed word finishes.")
-                state = .generating
+            if isAwaitingExtension(advancedSession) {
+                waitForExtension(of: advancedSession)
                 return true
             }
             markPreparedContinuationCommitted(after: session)

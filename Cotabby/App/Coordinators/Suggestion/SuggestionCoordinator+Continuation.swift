@@ -15,8 +15,11 @@ extension SuggestionCoordinator {
         // Uncommitted lookahead is new work, so keep it on-device. The coordinator intentionally
         // has no endpoint URL; allowing all configured endpoints here would also send hypothetical
         // corrections to hosted servers. Their already-returned phrases still use the same buffer.
+        // A word ending whose model decode can go on gets its next words from that decode (a refill
+        // or the stream behind it), not from a second request with the completed word added.
         guard settingsSnapshot.selectedEngine != .openAICompatible,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey),
+              !isAwaitingExtension(session),
               currentDisabledReason(focusSnapshot: focusModel.snapshot) == nil else { return }
         let plan: SuggestionContinuationPlan?
         if case let .correction(typo) = session.kind {

@@ -305,13 +305,16 @@ final class SuggestionInteractionState {
 
     /// Advances the active session after a successful insertion and opens the publication window
     /// for it.
+    /// `keepingExhausted` keeps a session the accept used up, for a suggestion whose rest is still
+    /// being decoded (`SuggestionCoordinator.waitForExtension`).
     func commitAcceptedChunk(
         _ acceptedChunk: String,
-        session: ActiveSuggestionSession
+        session: ActiveSuggestionSession,
+        keepingExhausted: Bool = false
     ) -> SuggestionAcceptedChunkProgress {
         let advancedSession = session.advancing(by: acceptedChunk.count)
 
-        if advancedSession.isExhausted {
+        if advancedSession.isExhausted, !keepingExhausted {
             tracked = nil
             return .exhausted
         }
