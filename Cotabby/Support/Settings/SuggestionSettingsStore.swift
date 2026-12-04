@@ -172,7 +172,6 @@ struct SuggestionSettingsStore {
     private static let macroExpansionEnabledDefaultsKey = "cotabbyMacroExpansionEnabled"
     private static let preferredEmojiSkinToneDefaultsKey = "cotabbyPreferredEmojiSkinTone"
     private static let preferredEmojiGenderDefaultsKey = "cotabbyPreferredEmojiGender"
-    private static let autoAcceptTrailingPunctuationDefaultsKey = "cotabbyAutoAcceptTrailingPunctuation"
     private static let addSpaceAfterAcceptDefaultsKey = "cotabbyAddSpaceAfterAccept"
     private static let predictAheadWhileTypingDefaultsKey = "cotabbyPredictAheadWhileTyping"
     private static let streamWhileGeneratingDefaultsKey = "cotabbyStreamSuggestionsWhileGenerating"
@@ -261,7 +260,6 @@ struct SuggestionSettingsStore {
         macroExpansionEnabledDefaultsKey,
         preferredEmojiSkinToneDefaultsKey,
         preferredEmojiGenderDefaultsKey,
-        autoAcceptTrailingPunctuationDefaultsKey,
         addSpaceAfterAcceptDefaultsKey,
         streamWhileGeneratingDefaultsKey,
         predictAheadWhileTypingDefaultsKey,
@@ -454,7 +452,6 @@ struct SuggestionSettingsStore {
         let resolvedMacroExpansionEnabled = bool(forKey: Self.macroExpansionEnabledDefaultsKey, default: true)
         let resolvedPreferredEmojiSkinTone = rawValue(forKey: Self.preferredEmojiSkinToneDefaultsKey, default: EmojiSkinTone.neutral)
         let resolvedPreferredEmojiGender = rawValue(forKey: Self.preferredEmojiGenderDefaultsKey, default: EmojiGender.neutral)
-        let resolvedAutoAcceptTrailingPunctuation = bool(forKey: Self.autoAcceptTrailingPunctuationDefaultsKey, default: true)
         // Defaults to false so the WYSIWYG accept behavior is unchanged for existing installs; the
         // trailing space is opt-in from Settings.
         let resolvedAddSpaceAfterAccept = bool(forKey: Self.addSpaceAfterAcceptDefaultsKey, default: false)
@@ -569,7 +566,6 @@ struct SuggestionSettingsStore {
                 isMultiLineEnabled: resolvedMultiLineEnabled,
                 suggestWithinWords: resolvedSuggestWithinWords,
                 showFollowingWords: resolvedShowFollowingWords,
-                autoAcceptTrailingPunctuation: resolvedAutoAcceptTrailingPunctuation,
                 addSpaceAfterAccept: resolvedAddSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: resolvedStreamSuggestionsWhileGenerating,
                 predictAheadWhileTyping: resolvedPredictAheadWhileTyping,
@@ -683,7 +679,6 @@ struct SuggestionSettingsStore {
         saveMacroExpansionEnabled(data.isMacroExpansionEnabled)
         savePreferredEmojiSkinTone(data.preferredEmojiSkinTone)
         savePreferredEmojiGender(data.preferredEmojiGender)
-        saveAutoAcceptTrailingPunctuation(data.autoAcceptTrailingPunctuation)
         saveAddSpaceAfterAccept(data.addSpaceAfterAccept)
         saveStreamSuggestionsWhileGenerating(data.streamSuggestionsWhileGenerating)
         savePredictAheadWhileTyping(data.predictAheadWhileTyping)
@@ -1023,10 +1018,6 @@ struct SuggestionSettingsStore {
 
     func savePreferredEmojiGender(_ gender: EmojiGender) {
         userDefaults.set(gender.rawValue, forKey: Self.preferredEmojiGenderDefaultsKey)
-    }
-
-    func saveAutoAcceptTrailingPunctuation(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.autoAcceptTrailingPunctuationDefaultsKey)
     }
 
     func saveAddSpaceAfterAccept(_ enabled: Bool) {

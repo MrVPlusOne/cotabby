@@ -48,16 +48,6 @@ struct WritingPaneView: View {
             // What an accept inserts beyond the bare word. These shape the written output, so they sit
             // with Writing rather than General; the accept keys themselves live in the Shortcuts pane.
             Section("Acceptance") {
-                Toggle(isOn: suggestionSettings.binding(\.autoAcceptTrailingPunctuation) { $0.setAutoAcceptTrailingPunctuation($1) }) {
-                    SettingsRowLabel(
-                        title: "Accept Punctuation With Word",
-                        description: "When you accept a word, also accept the punctuation that follows it " +
-                            "(commas, periods) so you don't have to type it.",
-                        systemImage: "textformat.abc"
-                    )
-                }
-                .settingsItem(.acceptPunctuation)
-
                 Toggle(isOn: suggestionSettings.binding(\.addSpaceAfterAccept) { $0.setAddSpaceAfterAccept($1) }) {
                     SettingsRowLabel(
                         title: "Add Space After Accepting",

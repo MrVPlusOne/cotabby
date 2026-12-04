@@ -32,8 +32,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         let preparation = state.prepareAcceptance(
             from: snapshot,
             overlayState: visibleOverlay(text: " world", for: snapshot),
-            granularity: .word,
-            autoAcceptTrailingPunctuation: true
+            granularity: .word
         )
 
         guard case let .invalid(reason) = preparation else {
@@ -58,8 +57,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         let preparation = state.prepareAcceptance(
             from: selectedSnapshot,
             overlayState: visibleOverlay(text: " world", for: selectedSnapshot),
-            granularity: .word,
-            autoAcceptTrailingPunctuation: true
+            granularity: .word
         )
 
         guard case let .invalid(reason) = preparation else {
@@ -533,7 +531,7 @@ final class SuggestionInteractionStateTests: XCTestCase {
         XCTAssertEqual(acceptedChunk, " world")
     }
 
-    func test_prepareAcceptance_phraseGranularityAcceptsThroughSentenceTerminator() {
+    func test_prepareAcceptance_phraseGranularityAcceptsUpToSentenceTerminator() {
         let state = makeState()
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
         _ = state.startSession(fullText: " hello world. next", liveContext: context, latency: 0.1)
@@ -554,9 +552,10 @@ final class SuggestionInteractionStateTests: XCTestCase {
             return
         }
         // Phrase mode must delegate to nextAcceptancePhrase: the accepted chunk spans every word
-        // up to the sentence terminator, not just the first word a .word accept would take.
+        // up to the sentence terminator (which leads the next phrase), not just the first word a
+        // .word accept would take.
         XCTAssertEqual(session.remainingText, " hello world. next")
-        XCTAssertEqual(acceptedChunk, " hello world.")
+        XCTAssertEqual(acceptedChunk, " hello world")
         XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: session.remainingText), " hello")
     }
 

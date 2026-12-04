@@ -143,8 +143,7 @@ final class SuggestionInteractionState {
         from snapshot: FocusedInputSnapshot,
         overlayState: OverlayState,
         heldPresentationText: String? = nil,
-        granularity: AcceptanceGranularity,
-        autoAcceptTrailingPunctuation: Bool = true
+        granularity: AcceptanceGranularity
     ) -> SuggestionAcceptancePreparation {
         prepare(
             from: snapshot,
@@ -154,15 +153,9 @@ final class SuggestionInteractionState {
         ) { session in
             switch granularity {
             case .word:
-                return SuggestionSessionReconciler.nextAcceptanceChunk(
-                    from: session.remainingText,
-                    autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation
-                )
+                return SuggestionSessionReconciler.nextAcceptanceChunk(from: session.remainingText)
             case .phrase:
-                return SuggestionSessionReconciler.nextAcceptancePhrase(
-                    from: session.remainingText,
-                    autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation
-                )
+                return SuggestionSessionReconciler.nextAcceptancePhrase(from: session.remainingText)
             }
         }
     }

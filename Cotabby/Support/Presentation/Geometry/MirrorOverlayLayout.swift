@@ -82,7 +82,6 @@ struct MirrorOverlayLayout: Equatable {
         geometry: SuggestionOverlayGeometry,
         visibleFrame: CGRect,
         showsAcceptanceHint: Bool,
-        autoAcceptTrailingPunctuation: Bool = true,
         sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
         isBold: Bool = false,
@@ -90,10 +89,7 @@ struct MirrorOverlayLayout: Equatable {
         reason: CompletionRenderMode.MirrorReason
     ) -> MirrorOverlayLayout {
         let normalizedSuggestion = normalizedDisplayText(suggestion)
-        let highlightedPrefix = highlightedAcceptancePrefix(
-            in: normalizedSuggestion,
-            autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation
-        )
+        let highlightedPrefix = highlightedAcceptancePrefix(in: normalizedSuggestion)
         // Mirror mode's font is fixed (the caret height is untrustworthy here), but the user's
         // "Ghost Text Size" knob still scales it so suggestions stay one consistent size across both
         // display modes. The shared legibility floor guards a low multiplier; the keycap pill keeps
@@ -261,16 +257,10 @@ struct MirrorOverlayLayout: Equatable {
 
     /// The leading run of `suggestionText` the accept-word key will insert next, reused from the real
     /// acceptance chunker (`SuggestionSessionReconciler.nextAcceptanceChunk`) so the highlight matches
-    /// exactly what one Tab takes, including the trailing-punctuation policy. Guarded to be a prefix of
+    /// exactly what one Tab takes, punctuation rule included. Guarded to be a prefix of
     /// `suggestionText` so the renderer's split-by-length is always safe; returns "" otherwise.
-    static func highlightedAcceptancePrefix(
-        in suggestionText: String,
-        autoAcceptTrailingPunctuation: Bool
-    ) -> String {
-        let chunk = SuggestionSessionReconciler.nextAcceptanceChunk(
-            from: suggestionText,
-            autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation
-        )
+    static func highlightedAcceptancePrefix(in suggestionText: String) -> String {
+        let chunk = SuggestionSessionReconciler.nextAcceptanceChunk(from: suggestionText)
         return suggestionText.hasPrefix(chunk) ? chunk : ""
     }
 

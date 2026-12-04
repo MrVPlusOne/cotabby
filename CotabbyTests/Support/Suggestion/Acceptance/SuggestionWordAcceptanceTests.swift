@@ -2,7 +2,8 @@ import XCTest
 @testable import Cotabby
 
 /// Word-granularity Tab acceptance: which slice of the visible tail one accept commits, including
-/// the trailing-punctuation setting and ICU segmentation for space-less scripts.
+/// the punctuation rule (a chunk never ends with punctuation; it leads the next chunk) and ICU
+/// segmentation for space-less scripts.
 final class SuggestionWordAcceptanceTests: XCTestCase {
     func test_nextAcceptanceChunk_includesLeadingWhitespaceAndNextVisibleToken() {
         XCTAssertEqual(
@@ -25,44 +26,36 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
         XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: ", and then"), ", and")
         XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "!"), "!", "a lone mark is the whole tail")
         XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: " ... maybe"), " ... maybe")
-        XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: ". Done.", autoAcceptTrailingPunctuation: false),
-            ".",
-            "punctuation accepted separately by choice stays a step of its own"
-        )
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: ". Done."), ". Done",
+                       "the chunk's own trailing period waits for the next chunk")
     }
 
     func test_nextAcceptanceChunk_returnsEmptyForEmptyTail() {
         XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: ""), "")
     }
 
-    func test_nextAcceptanceChunk_keepsTrailingPunctuationByDefaultAndWhenAutoAcceptEnabled() {
-        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "you?"), "you?")
-        XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "you?", autoAcceptTrailingPunctuation: true),
-            "you?"
-        )
+    /// A Tab never takes punctuation the writer did not choose: it comes only with the next word
+    /// (Jiayi's rule, every length mode).
+    func test_nextAcceptanceChunk_neverEndsWithPunctuation() {
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "you? Yes."), "you")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "? Yes."), "? Yes")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: " office, then"), " office")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: ", then"), ", then")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "\"done.\" Next"), "\"done")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: ".\" Next"), ".\" Next")
     }
 
     /// Leading whitespace is scanned with `Character.isWhitespace`, so newlines ride with the next
     /// token (phrase mode cuts them separately), and a whitespace-only tail is accepted whole rather
     /// than returning an empty chunk that would stall the acceptance loop.
     func test_nextAcceptanceChunk_leadingNewlinesAndWhitespaceOnlyTails() {
-        for flag in [true, false] {
-            XCTAssertEqual(
-                SuggestionSessionReconciler.nextAcceptanceChunk(from: "\n\nbody text", autoAcceptTrailingPunctuation: flag),
-                "\n\nbody"
-            )
-            XCTAssertEqual(
-                SuggestionSessionReconciler.nextAcceptanceChunk(from: "  \t", autoAcceptTrailingPunctuation: flag),
-                "  \t"
-            )
-        }
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "\n\nbody text"), "\n\nbody")
+        XCTAssertEqual(SuggestionSessionReconciler.nextAcceptanceChunk(from: "  \t"), "  \t")
     }
 
-    func test_nextAcceptanceChunk_splitsTrailingPunctuationWhenAutoAcceptDisabled() {
+    func test_nextAcceptanceChunk_splitsTrailingPunctuation() {
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "you?", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "you?"),
             "you"
         )
     }
@@ -70,18 +63,18 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
     func test_nextAcceptanceChunk_returnsLeftoverPunctuationAsItsOwnPart() {
         // After "you" is accepted, the remaining tail is the bare punctuation, taken whole next.
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "?", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "?"),
             "?"
         )
     }
 
     func test_nextAcceptanceChunk_splitsMultipleTrailingMarksAsOnePart() {
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "you?!", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "you?!"),
             "you"
         )
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "?!", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "?!"),
             "?!"
         )
     }
@@ -89,25 +82,25 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
     func test_nextAcceptanceChunk_preservesInternalPunctuationWhenSplitting() {
         // Apostrophes and interior dots are not trailing, so the word stays whole.
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "don't", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "don't"),
             "don't"
         )
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "U.S.A", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "U.S.A"),
             "U.S.A"
         )
     }
 
     func test_nextAcceptanceChunk_splitsOnlyFinalPeriodAfterInteriorDots() {
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "U.S.A.", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "U.S.A."),
             "U.S.A"
         )
     }
 
     func test_nextAcceptanceChunk_keepsLeadingWhitespaceWhenSplittingPunctuation() {
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: " world!", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: " world!"),
             " world"
         )
     }
@@ -116,7 +109,7 @@ final class SuggestionWordAcceptanceTests: XCTestCase {
         // The first token has no trailing punctuation, so splitting leaves it whole and never
         // reaches the punctuation on the following word.
         XCTAssertEqual(
-            SuggestionSessionReconciler.nextAcceptanceChunk(from: "hello world?", autoAcceptTrailingPunctuation: false),
+            SuggestionSessionReconciler.nextAcceptanceChunk(from: "hello world?"),
             "hello"
         )
     }

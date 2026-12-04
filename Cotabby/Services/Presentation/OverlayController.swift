@@ -881,7 +881,6 @@ final class OverlayController: SuggestionOverlayControlling {
             geometry: geometry,
             visibleFrame: visibleFrame,
             showsAcceptanceHint: acceptanceHintLabel != nil,
-            autoAcceptTrailingPunctuation: suggestionSettings.autoAcceptTrailingPunctuation,
             sizeMultiplier: typefaces.ghostSizeMultiplier,
             hostFontSize: typefaces.mirrorHostFontSize(for: geometry),
             isBold: suggestionSettings.isGhostTextBold,

@@ -48,7 +48,6 @@ struct SuggestionCompletionSettings: Equatable {
     var suggestWithinWords: Bool
     /// Limits the visible preview, while the session retains following words for subsequent typing.
     var showFollowingWords: Bool
-    var autoAcceptTrailingPunctuation: Bool
     var addSpaceAfterAccept: Bool
     var streamSuggestionsWhileGenerating: Bool
     /// Keeps an on-device request alive through matching typing, independently of partial display.
@@ -203,8 +202,6 @@ extension SuggestionSettingsData {
     var suggestWithinWords: Bool { completion.suggestWithinWords }
 
     var showFollowingWords: Bool { completion.showFollowingWords }
-
-    var autoAcceptTrailingPunctuation: Bool { completion.autoAcceptTrailingPunctuation }
 
     var addSpaceAfterAccept: Bool { completion.addSpaceAfterAccept }
 

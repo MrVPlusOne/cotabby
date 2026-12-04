@@ -858,7 +858,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveMacroExpansionEnabled(false)
         store.savePreferredEmojiSkinTone(.mediumDark)
         store.savePreferredEmojiGender(.female)
-        store.saveAutoAcceptTrailingPunctuation(false)
         store.saveAddSpaceAfterAccept(true)
         store.saveStreamSuggestionsWhileGenerating(true)
         store.savePredictAheadWhileTyping(false)

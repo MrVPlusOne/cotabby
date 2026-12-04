@@ -129,7 +129,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// Emoji-customization preferences, read live by the picker's variant resolver at match time.
     @Published private(set) var preferredEmojiSkinTone: EmojiSkinTone
     @Published private(set) var preferredEmojiGender: EmojiGender
-    @Published private(set) var autoAcceptTrailingPunctuation: Bool
     @Published private(set) var addSpaceAfterAccept: Bool
     @Published private(set) var streamSuggestionsWhileGenerating: Bool
     /// The store owns durability; snapshots carry this live choice to the coordinator.
@@ -255,7 +254,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isMacroExpansionEnabled = data.isMacroExpansionEnabled
         preferredEmojiSkinTone = data.preferredEmojiSkinTone
         preferredEmojiGender = data.preferredEmojiGender
-        autoAcceptTrailingPunctuation = data.autoAcceptTrailingPunctuation
         addSpaceAfterAccept = data.addSpaceAfterAccept
         streamSuggestionsWhileGenerating = data.streamSuggestionsWhileGenerating
         predictAheadWhileTyping = data.predictAheadWhileTyping
@@ -338,7 +336,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isMacroExpansionEnabled = data.isMacroExpansionEnabled
         preferredEmojiSkinTone = data.preferredEmojiSkinTone
         preferredEmojiGender = data.preferredEmojiGender
-        autoAcceptTrailingPunctuation = data.autoAcceptTrailingPunctuation
         addSpaceAfterAccept = data.addSpaceAfterAccept
         streamSuggestionsWhileGenerating = data.streamSuggestionsWhileGenerating
         predictAheadWhileTyping = data.predictAheadWhileTyping
@@ -411,7 +408,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 isMultiLineEnabled: isMultiLineEnabled,
                 suggestWithinWords: suggestWithinWords,
                 showFollowingWords: showFollowingWords,
-                autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation,
                 addSpaceAfterAccept: addSpaceAfterAccept,
                 streamSuggestionsWhileGenerating: streamSuggestionsWhileGenerating,
                 predictAheadWhileTyping: predictAheadWhileTyping,
@@ -490,7 +486,6 @@ final class SuggestionSettingsModel: ObservableObject {
             isMultiLineEnabled: settings.completion.isMultiLineEnabled,
             suggestWithinWords: settings.completion.suggestWithinWords,
             showFollowingWords: settings.completion.showFollowingWords,
-            autoAcceptTrailingPunctuation: settings.completion.autoAcceptTrailingPunctuation,
             addSpaceAfterAccept: settings.completion.addSpaceAfterAccept,
             streamSuggestionsWhileGenerating: settings.completion.streamSuggestionsWhileGenerating,
             predictAheadWhileTyping: settings.completion.predictAheadWhileTyping,
@@ -1014,14 +1009,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// `nil` while Accept Word is unbound.
     var doubleTapRecordingKey: SuggestionShortcutBindingSettings? {
         acceptanceShortcuts.doubleTapRecordingKey
-    }
-
-    func setAutoAcceptTrailingPunctuation(_ enabled: Bool) {
-        guard autoAcceptTrailingPunctuation != enabled else {
-            return
-        }
-        autoAcceptTrailingPunctuation = enabled
-        store.saveAutoAcceptTrailingPunctuation(enabled)
     }
 
     func setAddSpaceAfterAccept(_ enabled: Bool) {
@@ -1717,8 +1704,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 // Typing choices travel together so the subscriber receives the incoming
                 // @Published value, rather than re-reading the model before its setter completes.
                 Publishers.CombineLatest3($isMultiLineEnabled, $suggestWithinWords, $showFollowingWords),
-                Publishers.CombineLatest4(
-                    $autoAcceptTrailingPunctuation,
+                Publishers.CombineLatest3(
                     $addSpaceAfterAccept,
                     $streamSuggestionsWhileGenerating,
                     $predictAheadWhileTyping
@@ -1760,7 +1746,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
                 let (debounce, focusPoll, generationToggles, acceptToggles) = timing
                 let (multiLine, suggestWithinWords, showFollowingWords) = generationToggles
-                let (autoAcceptPunctuation, addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
+                let (addSpaceAfterAccept, streamWhileGenerating, predictAhead) = acceptToggles
                 let (isCustomActive, customLow, customHigh) = customRangeTuple
                 let (granularity, doubleTapAcceptsEntireSuggestion, perAppOverrides, tabLeavesSingleLineFields) =
                     acceptanceTuple
@@ -1786,7 +1772,6 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     isMultiLineEnabled: multiLine,
                     suggestWithinWords: suggestWithinWords,
                     showFollowingWords: showFollowingWords,
-                    autoAcceptTrailingPunctuation: autoAcceptPunctuation,
                     addSpaceAfterAccept: addSpaceAfterAccept,
                     streamSuggestionsWhileGenerating: streamWhileGenerating,
                     predictAheadWhileTyping: predictAhead,

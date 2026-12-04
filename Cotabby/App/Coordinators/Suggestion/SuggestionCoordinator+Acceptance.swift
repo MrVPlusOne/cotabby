@@ -140,8 +140,7 @@ extension SuggestionCoordinator {
                 from: rawContext,
                 overlayState: overlayState,
                 heldPresentationText: heldPresentationText,
-                granularity: primaryGranularity,
-                autoAcceptTrailingPunctuation: settingsSnapshot.autoAcceptTrailingPunctuation
+                granularity: primaryGranularity
             )
         }
 

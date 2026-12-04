@@ -49,7 +49,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case emojiHistory
     // Writing
     case length
-    case acceptPunctuation
     case addSpaceAfterAccept
     case name
     case languages
@@ -120,7 +119,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .predictAheadWhileTyping: return "Predict Ahead While Typing"
         case .suggestWithinWords: return "Suggest while typing a word"
         case .showFollowingWords: return "Show following words"
-        case .acceptPunctuation: return "Accept Punctuation With Word"
         case .addSpaceAfterAccept: return "Add Space After Accepting"
         case .inlineMacros: return "Inline Macros"
         case .onboarding: return "Onboarding"
@@ -209,7 +207,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .predictAheadWhileTyping: return "bolt.horizontal.circle"
         case .suggestWithinWords: return "text.cursor"
         case .showFollowingWords: return "text.word.spacing"
-        case .acceptPunctuation: return "textformat.abc"
         case .addSpaceAfterAccept: return "space"
         case .inlineMacros: return "slash.circle"
         case .onboarding: return "graduationcap"
@@ -303,7 +300,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
             return .appearance
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
             return .emoji
-        case .length, .acceptPunctuation, .addSpaceAfterAccept, .name, .languages, .customRules,
+        case .length, .addSpaceAfterAccept, .name, .languages, .customRules,
              .hideSuggestionsOnTypo, .offerTypoCorrections, .spellingDictionaries, .automaticallyFixTypos:
             return .writing
         case .extendedContext, .contextLivePreview, .typingHistory:
@@ -340,7 +337,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .predictAheadWhileTyping: return "Keep on-device predictions ready through matching typing for a faster pause."
         case .suggestWithinWords: return "Show new suggestions inside a word, or wait for a space or punctuation."
         case .showFollowingWords: return "Preview the following phrase, or reveal one word at a time as you type or accept."
-        case .acceptPunctuation: return "Also accept trailing commas and periods with a word."
         case .addSpaceAfterAccept: return "Add a space when an accept finishes a word."
         case .inlineMacros: return "Type / for dates, math, units, currency, and randoms."
         case .onboarding: return "Replay the first-run setup walkthrough."
@@ -445,9 +441,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .allowMultiLine:
             return ["multiline", "multi-line", "line", "newline", "wrap", "paragraph",
                     "long", "multiple lines", "line break"]
-        case .acceptPunctuation:
-            return ["punctuation", "comma", "period", "accept", "trailing", "auto accept",
-                    "auto-accept", "space"]
         case .predictAheadWhileTyping:
             return ["predict", "predictive", "ahead", "background", "typing", "latency", "faster", "pause",
                     "speculative", "reuse", "local", "on device", "power"]

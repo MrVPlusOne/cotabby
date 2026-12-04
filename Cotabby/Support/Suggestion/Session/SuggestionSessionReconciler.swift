@@ -305,18 +305,16 @@ enum SuggestionSessionReconciler {
 
     /// Accepts optional leading whitespace plus the next visible token.
     ///
-    /// When `autoAcceptTrailingPunctuation` is false, punctuation that trails a word is treated as
-    /// its own acceptance part: the chunk stops after the word's last alphanumeric character so a
-    /// user can accept "you" without being forced to also take the "?" in "you?". The leftover
-    /// punctuation is returned whole on the next call. Punctuation that sits inside a word
-    /// (the apostrophe in "don't", the interior dots in "U.S.A") is preserved because it is not
-    /// trailing.
+    /// A chunk never ends with punctuation (Jiayi's rule, every length mode): punctuation after a
+    /// word starts the next chunk instead, bound to the word that follows it (`you` then `? Yes`,
+    /// `資料` then `、内容`), so a Tab never takes a period or comma the writer did not choose; it
+    /// comes only together with the next word. Punctuation with no word after it is the last chunk
+    /// on its own. Punctuation inside a word (the apostrophe in "don't", the interior dots in
+    /// "U.S.A") stays with the word, and so do closing brackets and quotes right after it
+    /// ("(hello)", "「資料」"), which end nothing.
     ///
     /// This is intentionally a user-facing chunking rule rather than a model-token rule.
-    static func nextAcceptanceChunk(
-        from remainingText: String,
-        autoAcceptTrailingPunctuation: Bool = true
-    ) -> String {
+    static func nextAcceptanceChunk(from remainingText: String) -> String {
         guard !remainingText.isEmpty else {
             return ""
         }
@@ -339,42 +337,31 @@ enum SuggestionSessionReconciler {
         if tokenStart < index,
            remainingText[tokenStart].beginsSpacelessScriptWord,
            let wordEnd = firstSegmentedWordEnd(in: remainingText, from: tokenStart, notPast: index) {
-            // Bind an immediately following CJK punctuation run to the word so one Tab accepts
-            // "読み、" as a unit. Without this the punctuation would lead the *next* token, and a
-            // punctuation-led token skips ICU segmentation entirely, so in flat text it would swallow
-            // everything up to the next whitespace in a single accept.
-            index = endOfCJKPunctuationRun(in: remainingText, from: wordEnd, notPast: index)
+            index = endOfClosingRun(in: remainingText, from: wordEnd, notPast: index)
         } else if tokenStart < index,
                   remainingText[tokenStart].bindsToPrecedingSpacelessWord
                   || remainingText[tokenStart].isCJKOpeningBracket {
-            // A token can also begin with CJK punctuation: closers/commas when the previous chunk
-            // ended exactly at the word (a typed-through advance) or the model put a comma first,
-            // and opening brackets always, because an opener belongs to the *next* word so the
-            // trailing-binding above never consumes it. Chunk it without falling through to the
-            // whitespace scan, which would swallow everything up to the next whitespace.
-            index = endOfPunctuationLedChunk(
-                in: remainingText, from: tokenStart, notPast: index, bindingWord: autoAcceptTrailingPunctuation
-            )
+            // A token can also begin with CJK punctuation: the comma or full stop after the previous
+            // chunk's word, and opening brackets always, because an opener belongs to the *next*
+            // word. Chunk it without falling through to the whitespace scan, which would swallow
+            // everything up to the next whitespace.
+            index = endOfPunctuationLedChunk(in: remainingText, from: tokenStart, notPast: index)
         }
 
-        // With trailing-punctuation auto-accept off, peel any trailing punctuation (including a CJK
-        // run just bound above) back off the chunk, so `資料、` accepts as `資料` and the comma waits
-        // for the next Tab. This intentionally overrides the binding for word granularity; the phrase
-        // walker re-accumulates the comma regardless, so phrase output is unchanged either way. A
-        // punctuation-only token survives whole because `wordEndTrimmingTrailingPunctuation` returns
-        // nil when there is no word character to trim back to, so the peeled chunk is never empty.
-        if !autoAcceptTrailingPunctuation,
-           let wordEnd = wordEndTrimmingTrailingPunctuation(in: remainingText, from: tokenStart, to: index) {
-            index = wordEnd
-        }
-
-        // A token with no word in it (". I'll", ", and") is punctuation the model attached to the
-        // previous word; on its own it is not worth a keypress, so it binds to the word that
-        // follows and one Tab accepts ". I'll". With trailing punctuation set to accept separately
-        // the user has asked for punctuation as its own step, so the token stays alone.
-        if autoAcceptTrailingPunctuation, tokenStart < index,
+        // A token with no word in it (". I'll", ", and") binds to the word that follows: on its own
+        // it is not worth a keypress, and it must not end the previous chunk.
+        if tokenStart < index,
            let bound = wordBoundToLeadingPunctuation(in: remainingText, punctuation: tokenStart..<index) {
             index = bound
+        }
+
+        // Punctuation after the chunk's last word waits for the next chunk (`you?` accepts as `you`),
+        // unless it is only closing brackets or quotes. A punctuation-only token survives whole
+        // because `wordEndTrimmingTrailingPunctuation` returns nil when there is no word character
+        // to trim back to, so the chunk is never empty.
+        if let wordEnd = wordEndTrimmingTrailingPunctuation(in: remainingText, from: tokenStart, to: index),
+           !remainingText[wordEnd..<index].allSatisfy(\.isPhraseClosingPunctuation) {
+            index = wordEnd
         }
 
         return String(remainingText[..<index])
@@ -405,19 +392,27 @@ enum SuggestionSessionReconciler {
     }
 
     /// The end of a chunk that starts with a run of CJK punctuation. Like ", and" in space-delimited
-    /// text, the run binds to the word after it ("，当我"): alone it is not worth a keypress. Without
-    /// `bindingWord` (trailing punctuation accepted separately) the run is its own chunk.
+    /// text, the run binds to the word after it ("，当我"): alone it is not worth a keypress.
     private static func endOfPunctuationLedChunk(
         in text: String,
         from start: String.Index,
-        notPast limit: String.Index,
-        bindingWord: Bool
+        notPast limit: String.Index
     ) -> String.Index {
         let punctuationEnd = endOfCJKPunctuationRun(in: text, from: start, notPast: limit, includingOpeners: true)
-        guard bindingWord, punctuationEnd < limit, text[punctuationEnd].beginsSpacelessScriptWord,
+        guard punctuationEnd < limit, text[punctuationEnd].beginsSpacelessScriptWord,
               let wordEnd = firstSegmentedWordEnd(in: text, from: punctuationEnd, notPast: limit)
         else { return punctuationEnd }
-        return endOfCJKPunctuationRun(in: text, from: wordEnd, notPast: limit)
+        return endOfClosingRun(in: text, from: wordEnd, notPast: limit)
+    }
+
+    /// The index past the closing brackets and quotes right at `start` ("」" after "資料"), which
+    /// stay with the word they close.
+    private static func endOfClosingRun(in text: String, from start: String.Index, notPast limit: String.Index) -> String.Index {
+        var cursor = start
+        while cursor < limit, text[cursor].isPhraseClosingPunctuation {
+            cursor = text.index(after: cursor)
+        }
+        return cursor
     }
 
     /// The index just past the first ICU word in `text[from..<limit]`, or nil when segmentation finds
@@ -475,7 +470,7 @@ enum SuggestionSessionReconciler {
     /// of the second chunk rather than the trailing character of the first. The in-chunk newline
     /// scan below catches that — without it, phrase mode would silently cross paragraph breaks.
     ///
-    /// Sentence-terminating `.!?` are detected via the accumulated tail's tail-end after walking
+    /// Sentence-terminating `.!?` are detected via the tail's end after walking
     /// past any closing-punctuation run. This catches both the plain case (`done.`) and the
     /// quoted-prose case (`"done." Next` → stop after the closing quote). Without the walk-back,
     /// the chunk's last character would be `"` rather than `.` and phrase mode would over-accept
@@ -486,14 +481,10 @@ enum SuggestionSessionReconciler {
     /// ambiguous cases (a real sentence ending in an abbreviation) lean toward continuing, which is
     /// the safe default for phrase acceptance.
     ///
-    /// The `autoAcceptTrailingPunctuation` flag is passed through to each underlying chunk call
-    /// but does not change the final phrase output: a tail like `you?` with the flag off yields
-    /// chunks `"you"` then `"?"`, accumulated to `"you?"`, terminator-suffixed → stop. Net match
-    /// to the flag-on case where the first chunk is already `"you?"`.
-    static func nextAcceptancePhrase(
-        from remainingText: String,
-        autoAcceptTrailingPunctuation: Bool = true
-    ) -> String {
+    /// Like a word chunk, a phrase never ends with punctuation: the punctuation that ends it leads
+    /// the next phrase. Chunks carry punctuation at their start (`you` then `? Yes`), so the walker
+    /// stops before a chunk whose leading punctuation would end the phrase.
+    static func nextAcceptancePhrase(from remainingText: String) -> String {
         guard !remainingText.isEmpty else {
             return ""
         }
@@ -502,12 +493,16 @@ enum SuggestionSessionReconciler {
         var working = remainingText
 
         while !working.isEmpty {
-            let chunk = nextAcceptanceChunk(
-                from: working,
-                autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation
-            )
+            let chunk = nextAcceptanceChunk(from: working)
             guard !chunk.isEmpty else {
                 break
+            }
+
+            let leadingPunctuation = chunk.drop(while: \.isWhitespace)
+                .prefix(while: { !$0.isAcceptanceWordCharacter && !$0.isWhitespace })
+            if !accumulated.isEmpty, !leadingPunctuation.isEmpty,
+               endsAtPhraseBoundary(accumulated + leadingPunctuation) {
+                return accumulated
             }
 
             if let newlineIndex = chunk.firstIndex(of: "\n") {

@@ -24,7 +24,6 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         isRightToLeft: Bool = false,
         visibleFrame: CGRect? = nil,
         showsHint: Bool = true,
-        autoAcceptTrailingPunctuation: Bool = true,
         sizeMultiplier: CGFloat = 1,
         hostFontSize: CGFloat? = nil,
         caretQuality: CaretGeometryQuality = .exact,
@@ -42,7 +41,6 @@ final class MirrorOverlayLayoutTests: XCTestCase {
             ),
             visibleFrame: visibleFrame ?? screen,
             showsAcceptanceHint: showsHint,
-            autoAcceptTrailingPunctuation: autoAcceptTrailingPunctuation,
             sizeMultiplier: sizeMultiplier,
             hostFontSize: hostFontSize,
             reason: reason
@@ -363,11 +361,10 @@ final class MirrorOverlayLayoutTests: XCTestCase {
         XCTAssertTrue(layout.suggestionText.hasPrefix(layout.highlightedPrefix))
     }
 
-    func test_make_highlightFollowsTheTrailingPunctuationSetting() {
-        // Matches the accept-word chunk: with the setting off, trailing punctuation is its own part,
-        // so the highlight stops before it.
-        XCTAssertEqual(makeLayout("you? me").highlightedPrefix, "you?")
-        XCTAssertEqual(makeLayout("you? me", autoAcceptTrailingPunctuation: false).highlightedPrefix, "you")
+    func test_make_highlightStopsBeforeTrailingPunctuation() {
+        // Matches the accept-word chunk: trailing punctuation leads the next chunk, so the highlight
+        // stops before it.
+        XCTAssertEqual(makeLayout("you? me").highlightedPrefix, "you")
     }
 
     /// Chromium's text-marker carets (and many AppKit insertion points) are zero points wide, which
