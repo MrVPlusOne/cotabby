@@ -2,7 +2,7 @@ import XCTest
 @testable import Cotabby
 
 /// Tests for the pure request-construction boundary: the should-generate gate, engine-aware prefix
-/// truncation, token budgeting, and which optional context (clipboard, screen, surface, notes) is
+/// truncation, token budgeting, and which optional context (screen, surface, notes) is
 /// allowed into the prompt for each engine.
 final class SuggestionRequestFactoryTests: XCTestCase {
     /// A configuration with small, explicit budgets so truncation and token-floor behavior is
@@ -339,117 +339,16 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         XCTAssertTrue(result.promptPreview.contains("Calendar window says project review at 3 PM."))
     }
 
-    func test_buildRequest_carriesClipboardContextWhenEnabled() {
-        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
-
-        let result = SuggestionRequestFactory.buildRequest(
-            context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: true),
-            configuration: .standard,
-            clipboardContext: "  Copied project notes.  "
-        )
-
-        XCTAssertEqual(result.request.clipboardContext, "Copied project notes.")
-        XCTAssertTrue(result.promptPreview.contains("On the clipboard:"))
-        XCTAssertTrue(result.promptPreview.contains("Copied project notes."))
-    }
-
-    /// Clipboard text reaches the prompt as copied (secrets aside, see the next test).
-    func test_buildRequest_keepsClipboardContextAsCopied() {
-        let result = SuggestionRequestFactory.buildRequest(
-            context: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello"),
-            settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: true),
-            configuration: .standard,
-            clipboardContext: "  `jacob@example.com` -- stage=ready +++ @ home!  "
-        )
-
-        XCTAssertEqual(result.request.clipboardContext, "`jacob@example.com` -- stage=ready +++ @ home!")
-    }
-
-    /// Secrets are redacted before the clipboard reaches the prompt.
-    func test_buildRequest_redactsSecretsInClipboardContext() throws {
-        let result = SuggestionRequestFactory.buildRequest(
-            context: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello"),
-            settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: true),
-            configuration: .standard,
-            clipboardContext: "staging key sk-live-abcd-efgh-ijkl-mnop-1234 expires friday"
-        )
-
-        let clipboard = try XCTUnwrap(result.request.clipboardContext)
-        XCTAssertTrue(clipboard.contains("staging key"))
-        XCTAssertTrue(clipboard.contains("expires friday"))
-        XCTAssertFalse(clipboard.contains("abcd"))
-        XCTAssertFalse(result.promptPreview.contains("mnop"))
-    }
-
-    func test_buildRequest_dropsClipboardContextThatIsOnlyASecret() {
-        let result = SuggestionRequestFactory.buildRequest(
-            context: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello"),
-            settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: true),
-            configuration: .standard,
-            clipboardContext: "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
-        )
-
-        XCTAssertNil(result.request.clipboardContext)
-        XCTAssertFalse(result.promptPreview.contains("On the clipboard:"))
-    }
-
-    func test_buildRequest_omitsClipboardContextWhenDisabled() {
-        let context = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello")
-
-        let result = SuggestionRequestFactory.buildRequest(
-            context: context,
-            settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: false),
-            configuration: .standard,
-            clipboardContext: "Copied project notes."
-        )
-
-        XCTAssertNil(result.request.clipboardContext)
-        XCTAssertFalse(result.promptPreview.contains("On the clipboard:"))
-        XCTAssertFalse(result.promptPreview.contains("Copied project notes."))
-    }
-
-    /// The clipboard cap is 1,200 characters including the "..." marker, and whitespace exposed
-    /// by the cut is trimmed before the marker so the clip never reads as "word ...".
-    func test_buildRequest_clipsClipboardContextAtItsCharacterCap() throws {
-        func clipboard(for raw: String) throws -> String {
-            try XCTUnwrap(
-                SuggestionRequestFactory.buildRequest(
-                    context: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello"),
-                    settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: true),
-                    configuration: .standard,
-                    clipboardContext: raw
-                ).request.clipboardContext
-            )
-        }
-
-        let atCap = String(repeating: "a", count: 1_200)
-        XCTAssertEqual(try clipboard(for: atCap), atCap)
-
-        XCTAssertEqual(
-            try clipboard(for: String(repeating: "a", count: 1_201)),
-            String(repeating: "a", count: 1_197) + "..."
-        )
-
-        // The 1,197-character cut lands just after the space, which is trimmed before the marker.
-        XCTAssertEqual(
-            try clipboard(for: String(repeating: "a", count: 1_196) + " " + String(repeating: "b", count: 10)),
-            String(repeating: "a", count: 1_196) + "..."
-        )
-    }
-
-    /// A clipboard or screen excerpt with no letters or digits carries no conditioning signal, so
-    /// it is dropped instead of adding an empty-looking section to the prompt.
+    /// A screen excerpt with no letters or digits carries no conditioning signal, so it is dropped
+    /// instead of adding an empty-looking section to the prompt.
     func test_buildRequest_dropsContextWithoutAlphanumericSignal() {
         for raw in ["   \n\t ", "--- +++ ***", "@@ ... @"] {
             let result = SuggestionRequestFactory.buildRequest(
                 context: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello"),
-                settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: true),
+                settings: CotabbyTestFixtures.settingsSnapshot(),
                 configuration: .standard,
-                clipboardContext: raw,
                 visualContextSummary: raw
             )
-            XCTAssertNil(result.request.clipboardContext, raw.debugDescription)
             XCTAssertNil(result.request.visualContextSummary, raw.debugDescription)
         }
     }

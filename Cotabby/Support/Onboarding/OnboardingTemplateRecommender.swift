@@ -38,8 +38,7 @@ enum OnboardingTemplateRecommender {
             modelToDownload: model,
             wordCountPreset: template.wordCountPreset,
             enablesFastMode: template.enablesFastMode,
-            enablesMultiLine: template.enablesMultiLine,
-            enablesClipboardContext: template.enablesClipboardContext
+            enablesMultiLine: template.enablesMultiLine
         )
     }
 
@@ -72,8 +71,7 @@ enum OnboardingTemplateRecommender {
             modelToDownload: currentModel,
             wordCountPreset: base.wordCountPreset,
             enablesFastMode: base.enablesFastMode,
-            enablesMultiLine: base.enablesMultiLine,
-            enablesClipboardContext: base.enablesClipboardContext
+            enablesMultiLine: base.enablesMultiLine
         )
     }
 

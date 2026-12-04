@@ -158,10 +158,6 @@ struct MenuBarView: View {
             Divider()
 
             // Context-shaping toggles that change what the model is fed.
-            Toggle("Include Clipboard Context", isOn: clipboardContextEnabledBinding)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Use screen context", isOn: screenContextUnavailable ? .constant(false) : screenContextEnabledBinding)
                     .toggleStyle(.switch)
@@ -370,13 +366,6 @@ struct MenuBarView: View {
     }
 
     // MARK: - Bindings
-
-    private var clipboardContextEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { suggestionSettings.isClipboardContextEnabled },
-            set: { suggestionSettings.setClipboardContextEnabled($0) }
-        )
-    }
 
     /// Keep the positive UI control compatible with the existing inverse stored preference.
     private var screenContextEnabledBinding: Binding<Bool> {

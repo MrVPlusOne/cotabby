@@ -228,29 +228,6 @@ final class RigSettingsProvider: SuggestionSettingsProviding {
 }
 
 @MainActor
-final class RigClipboardProvider: ClipboardContextProviding {
-    var currentChangeCount = 0
-    var context: String?
-
-    func currentContext() -> String? {
-        context
-    }
-}
-
-@MainActor
-final class RigClipboardFilter: ClipboardRelevanceFiltering {
-    var filtered: String?
-
-    func filter(
-        clipboard: String?,
-        pasteboardChangeCount: Int,
-        precedingText: String
-    ) -> String? {
-        filtered
-    }
-}
-
-@MainActor
 final class RigVisualContextCoordinator: VisualContextCoordinating {
     var status: VisualContextStatus = .idle
     var latestExcerpt: String?
@@ -287,8 +264,6 @@ struct CoordinatorRig {
     let inserter: RigInserter
     let engine: RigSuggestionEngine
     let settingsProvider: RigSettingsProvider
-    let clipboardProvider: RigClipboardProvider
-    let clipboardFilter: RigClipboardFilter
     let visualContext: RigVisualContextCoordinator
     let interactionState: SuggestionInteractionState
     let statusIndicator: RigStatusIndicator
@@ -326,8 +301,6 @@ func makeCoordinatorRig(
     let inserter = RigInserter()
     let engine = RigSuggestionEngine()
     let settingsProvider = RigSettingsProvider(snapshot: settingsSnapshot)
-    let clipboardProvider = RigClipboardProvider()
-    let clipboardFilter = RigClipboardFilter()
     let visualContext = RigVisualContextCoordinator()
     let interactionState = SuggestionInteractionState()
     let statusIndicator = RigStatusIndicator()
@@ -340,8 +313,6 @@ func makeCoordinatorRig(
         suggestionInserter: inserter,
         suggestionEngine: generationEngine ?? engine,
         suggestionSettings: settingsProvider,
-        clipboardContextProvider: clipboardProvider,
-        clipboardRelevanceFilter: clipboardFilter,
         visualContextCoordinator: visualContext,
         interactionState: interactionState,
         workController: SuggestionWorkController(),
@@ -364,8 +335,6 @@ func makeCoordinatorRig(
         inserter: inserter,
         engine: engine,
         settingsProvider: settingsProvider,
-        clipboardProvider: clipboardProvider,
-        clipboardFilter: clipboardFilter,
         visualContext: visualContext,
         interactionState: interactionState,
         statusIndicator: statusIndicator

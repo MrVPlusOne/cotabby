@@ -34,7 +34,6 @@ final class CotabbyAppEnvironment {
     /// active so `SuggestionInserter` commits accepted text through an IME-safe path instead of a
     /// synthetic keystroke the input method would swallow. See `KeyboardInputSourceMonitor`.
     private let keyboardInputSourceMonitor: KeyboardInputSourceMonitor
-    private let clipboardContextProvider: ClipboardContextProvider
     let suggestionCoordinator: SuggestionCoordinator
     private let emojiPickerController: EmojiPickerController
     private let macroController: MacroController
@@ -185,8 +184,6 @@ final class CotabbyAppEnvironment {
             faceMemoryDefaults: .standard
         )
         let statusIndicatorController = ModelStatusIndicatorController()
-        let clipboardContextProvider = ClipboardContextProvider()
-        let clipboardRelevanceFilter = ClipboardRelevanceFilter()
         let screenshotContextGenerator = ScreenshotContextGenerator()
         let visualContextCoordinator = VisualContextCoordinator(
             screenshotContextGenerator: screenshotContextGenerator,
@@ -305,8 +302,6 @@ final class CotabbyAppEnvironment {
             suggestionInserter: suggestionInserter,
             suggestionEngine: suggestionEngine,
             suggestionSettings: suggestionSettings,
-            clipboardContextProvider: clipboardContextProvider,
-            clipboardRelevanceFilter: clipboardRelevanceFilter,
             visualContextCoordinator: visualContextCoordinator,
             interactionState: interactionState,
             workController: workController,
@@ -378,7 +373,6 @@ final class CotabbyAppEnvironment {
         self.powerSourceMonitor = powerSourceMonitor
         self.lowPowerModeMonitor = lowPowerModeMonitor
         self.keyboardInputSourceMonitor = keyboardInputSourceMonitor
-        self.clipboardContextProvider = clipboardContextProvider
         self.suggestionCoordinator = suggestionCoordinator
         self.emojiPickerController = emojiPickerController
         self.macroController = macroController

@@ -48,7 +48,6 @@ Cotabby/
 │       ├── Result/                   engine result and client error values
 │       └── Session/                  active, paused, and presented session values
 ├── Services/
-│   ├── Context/                      live clipboard acquisition
 │   ├── Focus/
 │   │   ├── Caching/                  field-scoped focus caches
 │   │   ├── Chromium/                 Chromium AX enablement and diagnostics
@@ -71,7 +70,7 @@ Cotabby/
 │   └── Visual/                       capture, OCR, and visual-context sessions
 ├── Support/
 │   ├── Accessibility/                pure AX and secure-surface policies
-│   ├── Context/                      clipboard relevance and privacy, OCR hygiene
+│   ├── Context/                      screen capture regions and OCR hygiene
 │   ├── Emoji/
 │   │   ├── Catalog/                  searchable catalog and synonyms
 │   │   ├── Interaction/              query, trigger, picker, and variant rules

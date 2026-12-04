@@ -216,7 +216,7 @@ private final class TypingSessionReplay {
             ),
             settings: CotabbyTestFixtures.settingsSnapshot(
                 selectedEngine: .llamaOpenSource, selectedWordCountPreset: configuration.defaultWordCountPreset,
-                isClipboardContextEnabled: false, isSurfaceContextEnabled: false,
+                isSurfaceContextEnabled: false,
                 isMultiLineEnabled: true, streamSuggestionsWhileGenerating: true
             ),
             configuration: configuration

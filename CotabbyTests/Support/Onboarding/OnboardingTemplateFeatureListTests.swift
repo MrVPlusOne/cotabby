@@ -6,12 +6,6 @@ import XCTest
 /// Custom, which the "Set up later" button applies without showing a card).
 final class OnboardingTemplateFeatureListTests: XCTestCase {
     func test_rowsFollowEachTemplatesFlagsInDisplayOrder() {
-        let expectedClipboard: [OnboardingTemplate: OnboardingTemplateFeatureValue] = [
-            .quick: .disabled,
-            .everyday: .enabled,
-            .powerful: .enabled,
-            .custom: .enabled
-        ]
         for template in OnboardingTemplate.allCases {
             let rows = OnboardingTemplateFeatureList.rows(for: template)
 
@@ -23,8 +17,7 @@ final class OnboardingTemplateFeatureListTests: XCTestCase {
                         value: .detail(template.wordCountPreset.displayLabel)
                     ),
                     // No tier turns on fast mode, so screen context is always shown as included.
-                    OnboardingTemplateFeatureRow(title: "Use screen context", value: .enabled),
-                    OnboardingTemplateFeatureRow(title: "Clipboard context", value: expectedClipboard[template]!)
+                    OnboardingTemplateFeatureRow(title: "Use screen context", value: .enabled)
                 ],
                 "\(template)"
             )

@@ -10,8 +10,7 @@ import Foundation
 /// description, it does not obey commands), and the exact caret prefix is the LAST thing in the
 /// prompt. Spaces, line breaks, and indentation remain part of the text the model continues.
 ///
-/// Sections are character-budgeted via `PromptSectionBudget` so a large glossary, clipboard, or
-/// screen capture can never crowd out the caret text: the prefix gets top priority and a guaranteed
+/// Sections are character-budgeted via `PromptSectionBudget` so a large glossary or screen capture can never crowd out the caret text: the prefix gets top priority and a guaranteed
 /// minimum, and context fills the remaining budget by priority.
 enum BaseCompletionPromptRenderer {
     /// Total character budget for the preface plus caret prefix. The prefix arrives already windowed
@@ -31,7 +30,6 @@ enum BaseCompletionPromptRenderer {
         customRules: [String] = [],
         extendedContext: String? = nil,
         languageInstruction: String? = nil,
-        clipboardContext: String? = nil,
         visualContextSummary: String? = nil,
         surfaceContext: SurfaceContext? = nil,
         historyExamples: [String] = [],
@@ -69,13 +67,10 @@ enum BaseCompletionPromptRenderer {
         }
         // Sections are ordered from least to most volatile so a change invalidates as little of the
         // cached prompt as possible: everything after the first changed byte is re-decoded. The
-        // clipboard is pinned per field and the screen excerpt only changes on a material update
-        // (`VisualContextExcerptStability`), while history examples move every few words. History
+        // screen excerpt only changes on a material update (`VisualContextExcerptStability`),
+        // while history examples move every few words. History
         // therefore follows the screen text: placed before it, each history step re-decoded the
         // whole screen section (up to ~1,200 tokens) as well.
-        if let clip = Self.nonEmpty(clipboardContext) {
-            sections.append(Self.contextSection("clipboard", "On the clipboard: \(clip)", priority: 35, maxChars: 400))
-        }
         if let screen = Self.nonEmpty(visualContextSummary) {
             // The prefix after it grows with every keystroke and takes budget first; a stable cut
             // keeps the screen text from shrinking a character at a time.
@@ -159,10 +154,9 @@ enum BaseCompletionPromptRenderer {
 
     /// The user's own earlier sentences, quoted. A base model conditions strongly on nearby text in
     /// the same voice, so a couple of real examples pull its word choice toward how this person
-    /// writes. Sits after the clipboard and screen sections and before the caret text: the examples
-    /// change every few words (`TypingHistoryQuery.stableText`), more often than the pinned
-    /// clipboard or the screen excerpt, so placing them last keeps the larger sections reusable
-    /// from the KV cache.
+    /// writes. Sits after the screen section and before the caret text: the examples change every
+    /// few words (`TypingHistoryQuery.stableText`), more often than the screen excerpt, so placing
+    /// them last keeps the larger section reusable from the KV cache.
     ///
     /// All or nothing, like the "following" section: a budget-trimmed history section could end
     /// on an unclosed quote, and the model would then read the live caret text as part of that

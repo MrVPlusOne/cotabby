@@ -43,8 +43,8 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
             let preface = prompt.dropLast(caretTail.count)
             let lines = preface.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("“") }
             // Every optional section rendered: surface, persona, style, language, notes, history
-            // heading, clipboard, screen, following heading.
-            XCTAssertEqual(lines.count, 9, "\(surfaceClass): \(lines)")
+            // heading, screen, following heading.
+            XCTAssertEqual(lines.count, 8, "\(surfaceClass): \(lines)")
             for line in lines {
                 XCTAssertEqual(PromptPrefaceEchoFilter.truncated(line), "", "\(surfaceClass) echo not cut: \(line)")
                 XCTAssertEqual(
@@ -76,7 +76,6 @@ final class PromptPrefaceEchoFilterTests: XCTestCase {
             customRules: ["concise"],
             extendedContext: "Imperum builds a SOC platform.",
             languageInstruction: LanguageCatalog.promptInstruction(for: ["en", "tr"]),
-            clipboardContext: "copied text",
             visualContextSummary: "screen text",
             surfaceContext: SurfaceContext(
                 surfaceClass: surfaceClass, applicationName: "Mail", windowTitle: "Re: Q3",

@@ -38,7 +38,7 @@ extension SuggestionCoordinator {
         let context = FocusedInputContext(snapshot: plan.requestSnapshot, generation: session.baseContext.generation)
         // The excerpt is keyed on the observed field, not the hypothetical context built above.
         let request = buildRequest(
-            for: context, rawContext: rawContext, visualContextSummary: screenExcerpt(for: session.baseContext)
+            for: context, visualContextSummary: screenExcerpt(for: session.baseContext)
         ).request
         continuationWorkController.replaceDebouncedWork(delayMilliseconds: 0) { [weak self] workID in
             guard let self else { return }

@@ -56,7 +56,7 @@ final class PhrasePredictionEvalTests: XCTestCase {
         let configuration = options.configuration
         let settings = CotabbyTestFixtures.settingsSnapshot(
             selectedEngine: .llamaOpenSource, selectedWordCountPreset: options.wordCountPreset,
-            isClipboardContextEnabled: false, isSurfaceContextEnabled: options.promptVariant != "content-only",
+            isSurfaceContextEnabled: options.promptVariant != "content-only",
             userName: options.profile == "personalized" && options.promptVariant != "content-only" ? "Alex" : "",
             responseLanguages: options.profile == "personalized" && options.promptVariant != "content-only" ? ["English"] : [],
             isMultiLineEnabled: false, suppressCompletionsOnTypo: true, offerTypoCorrections: true

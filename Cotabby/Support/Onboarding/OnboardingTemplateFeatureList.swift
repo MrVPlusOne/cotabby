@@ -41,10 +41,6 @@ enum OnboardingTemplateFeatureList {
             OnboardingTemplateFeatureRow(
                 title: "Use screen context",
                 value: template.enablesFastMode ? .disabled : .enabled
-            ),
-            OnboardingTemplateFeatureRow(
-                title: "Clipboard context",
-                value: template.enablesClipboardContext ? .enabled : .disabled
             )
         ]
     }

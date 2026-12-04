@@ -54,15 +54,6 @@ struct GeneralPaneView: View {
                 .disabled(screenContextUnavailable)
                 .settingsItem(.useScreenContext)
 
-                Toggle(isOn: suggestionSettings.binding(\.isClipboardContextEnabled) { $0.setClipboardContextEnabled($1) }) {
-                    SettingsRowLabel(
-                        title: "Include Clipboard Context",
-                        description: "Let suggestions reference whatever you most recently copied.",
-                        systemImage: "doc.on.clipboard"
-                    )
-                }
-                .settingsItem(.includeClipboardContext)
-
                 Toggle(isOn: suggestionSettings.binding(\.isSurfaceContextEnabled) { $0.setSurfaceContextEnabled($1) }) {
                     SettingsRowLabel(
                         title: "Include App Context",

@@ -170,7 +170,7 @@ struct SuggestionConfiguration: Equatable, Sendable {
         maxPrefixWords: 2400,
         maxPrefixCharacters: 14000,
         // Apple's on-device model has a 4096-token shared context. Even with instructions plus
-        // visual/clipboard context, there is room to send ~3x the llama window before crowding
+        // visual context, there is room to send ~3x the llama window before crowding
         // the prompt, and the extra surrounding sentences materially help mid-thought completions.
         maxPrefixWordsFoundationModel: 150,
         maxPrefixCharactersFoundationModel: 2500,

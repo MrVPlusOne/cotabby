@@ -327,8 +327,7 @@ private struct PromptTextView: View {
     private var attributed: AttributedString {
         var text = AttributedString(record.prompt)
         let marks: [(String?, Color)] = [
-            (record.inputs.screenText, .orange), (record.inputs.clipboardText, .purple),
-            (record.inputs.typedText, .blue)
+            (record.inputs.screenText, .orange), (record.inputs.typedText, .blue)
         ]
         for case let (piece?, color) in marks where !piece.isEmpty {
             if let range = text.range(of: String(piece.suffix(2000)), options: .backwards) {

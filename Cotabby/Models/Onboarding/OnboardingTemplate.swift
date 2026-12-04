@@ -110,17 +110,6 @@ enum OnboardingTemplate: String, CaseIterable, Equatable, Sendable {
     /// they have chosen that tradeoff in General.
     var enablesMultiLine: Bool { false }
 
-    /// Quick stays lean by skipping the per-keystroke clipboard read and the extra prompt bytes it
-    /// adds; Everyday, Powerful, and Custom pay that small cost for the extra signal.
-    var enablesClipboardContext: Bool {
-        switch self {
-        case .quick:
-            return false
-        case .everyday, .powerful, .custom:
-            return true
-        }
-    }
-
     /// The local GGUF this template installs when the Open Source engine is selected. Custom uses the
     /// same balanced base model as Everyday so it works out of the box; the user can swap it later.
     var openSourceModelFilename: String {
@@ -145,7 +134,6 @@ struct ResolvedTemplatePlan: Equatable, Sendable {
     let wordCountPreset: SuggestionWordCountPreset
     let enablesFastMode: Bool
     let enablesMultiLine: Bool
-    let enablesClipboardContext: Bool
 }
 
 /// Whether a template can be offered on the current Mac, plus optional advisory copy.

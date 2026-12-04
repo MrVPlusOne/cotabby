@@ -16,7 +16,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case enableGlobally
     case useScreenContext
     case openAtLogin
-    case includeClipboardContext
     case includeAppContext
     case allowMultiLine
     case suggestWithinWords
@@ -116,7 +115,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .enableGlobally: return "Enable Globally"
         case .useScreenContext: return "Use screen context"
         case .openAtLogin: return "Open at Login"
-        case .includeClipboardContext: return "Include Clipboard Context"
         case .includeAppContext: return "Include App Context"
         case .allowMultiLine: return "Allow Multi-line Suggestions"
         case .predictAheadWhileTyping: return "Predict Ahead While Typing"
@@ -206,7 +204,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .enableGlobally: return "power"
         case .useScreenContext: return "text.viewfinder"
         case .openAtLogin: return "arrow.right.circle"
-        case .includeClipboardContext: return "doc.on.clipboard"
         case .includeAppContext: return "macwindow"
         case .allowMultiLine: return "text.alignleft"
         case .predictAheadWhileTyping: return "bolt.horizontal.circle"
@@ -296,7 +293,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         #if DEBUG
         case .developmentDebugOverlays: return .general
         #endif
-        case .enableGlobally, .useScreenContext, .openAtLogin, .includeClipboardContext, .includeAppContext,
+        case .enableGlobally, .useScreenContext, .openAtLogin, .includeAppContext,
              .allowMultiLine, .suggestWithinWords, .predictAheadWhileTyping, .showFollowingWords,
              .inlineMacros, .onboarding, .resetAllSettings:
             return .general
@@ -338,7 +335,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .enableGlobally: return "Turn Cotabby on or off everywhere without quitting."
         case .useScreenContext: return "Help suggestions understand surrounding text using screenshots of the focused window."
         case .openAtLogin: return "Start Cotabby automatically when you log in."
-        case .includeClipboardContext: return "Let suggestions reference what you last copied."
         case .includeAppContext: return "Tell the model which app and window you are typing in."
         case .allowMultiLine: return "Allow continuations that span more than one line."
         case .predictAheadWhileTyping: return "Keep on-device predictions ready through matching typing for a faster pause."
@@ -443,8 +439,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .openAtLogin:
             return ["startup", "launch", "boot", "login", "start", "autostart",
                     "auto-start", "launch at login", "login items", "open at startup"]
-        case .includeClipboardContext:
-            return ["clipboard", "paste", "copy", "pasteboard", "context"]
         case .includeAppContext:
             return ["app", "window", "title", "surface", "domain", "site", "context",
                     "privacy", "metadata", "application"]

@@ -117,7 +117,7 @@ extension SuggestionCoordinator {
             return
         }
         let requestBuildResult = buildRequest(
-            for: context, rawContext: rawContext, visualContextSummary: visualContextSummary
+            for: context, visualContextSummary: visualContextSummary
         )
         let request = requestBuildResult.request
         noteInFlightRequest(request, context: context)
@@ -292,7 +292,7 @@ extension SuggestionCoordinator {
         speculativeBet.place(expecting: context)
 
         let requestBuildResult = buildRequest(
-            for: context, rawContext: optimistic, visualContextSummary: screenExcerpt(for: context)
+            for: context, visualContextSummary: screenExcerpt(for: context)
         )
         let request = requestBuildResult.request
         noteInFlightRequest(request, context: context)
@@ -355,7 +355,7 @@ extension SuggestionCoordinator {
         let identityKey = context.focusedInputIdentityKey
         let precedingText = context.precedingText
         let request = buildRequest(
-            for: context, rawContext: optimistic, visualContextSummary: screenExcerpt(for: context)
+            for: context, visualContextSummary: screenExcerpt(for: context)
         ).request
         let suggestionEngine = suggestionEngine
         Task { @MainActor [weak self] in
@@ -492,18 +492,15 @@ extension SuggestionCoordinator {
     /// Builds the request for `context` from the context sources every request kind shares.
     /// Ordinary, speculative, and continuation requests all come through here so their prompts
     /// keep one head: the llama KV cache is only reusable across requests whose leading bytes
-    /// match. The clipboard section is the pinned verdict, never a fresh relevance pass, for the
-    /// same reason.
+    /// match.
     func buildRequest(
         for context: FocusedInputContext,
-        rawContext: FocusedInputSnapshot,
         visualContextSummary: String?
     ) -> SuggestionRequestBuildResult {
         SuggestionRequestFactory.buildRequest(
             context: context,
             settings: settingsSnapshot,
             configuration: configuration,
-            clipboardContext: pinnedClipboardContext(rawContext: rawContext),
             visualContextSummary: visualContextSummary,
             historyExamples: historyExamples(for: context)
         )
@@ -530,45 +527,6 @@ extension SuggestionCoordinator {
             isRightToLeft: TextDirectionDetector.isRightToLeft(context.precedingText),
             isCorrection: isCorrection
         )
-    }
-
-    /// Resolves the clipboard prompt section under the pinning policy documented on
-    /// `clipboardPrefaceMemo`: an accepted (non-nil) verdict is reused for the rest of the field
-    /// session so the prompt head stays stable and the engine's KV common prefix survives; a nil
-    /// verdict re-evaluates per request because it adds nothing to the prompt and the clipboard
-    /// may only become relevant once more text is typed. A new copy or a field switch always
-    /// re-evaluates.
-    func pinnedClipboardContext(rawContext: FocusedInputSnapshot) -> String? {
-        guard settingsSnapshot.isClipboardContextEnabled else {
-            return nil
-        }
-
-        let changeCount = clipboardContextProvider.currentChangeCount
-        if let memo = clipboardPrefaceMemo,
-           memo.focusSequence == rawContext.focusChangeSequence,
-           memo.changeCount == changeCount,
-           memo.value != nil {
-            return memo.value
-        }
-
-        // Same bounded window the downstream distiller sees, so the relevance gate and the
-        // per-line filter can't disagree about what "shares tokens with the prefix" means.
-        let truncatedPrefix = SuggestionRequestFactory.truncatedPromptPrefix(
-            from: rawContext.precedingText,
-            configuration: configuration,
-            engine: settingsSnapshot.selectedEngine
-        )
-        let value = clipboardRelevanceFilter.filter(
-            clipboard: clipboardContextProvider.currentContext(),
-            pasteboardChangeCount: changeCount,
-            precedingText: truncatedPrefix
-        )
-        clipboardPrefaceMemo = ClipboardPrefaceMemo(
-            focusSequence: rawContext.focusChangeSequence,
-            changeCount: changeCount,
-            value: value
-        )
-        return value
     }
 
     // MARK: - Streamed partial rendering
@@ -1519,11 +1477,10 @@ extension SuggestionCoordinator {
         delayedStreamPresentation = nil
     }
 
-    /// Drops the memory scoped to one field and its surroundings: suggestions cached for re-show
-    /// and the pinned clipboard verdict. Both were judged against the context that just went away.
+    /// Drops the memory scoped to one field: suggestions cached for re-show, judged against the
+    /// context that just went away.
     func dropFieldScopedCaches() {
         suggestionAnchorCache = SuggestionAnchorCache()
-        clipboardPrefaceMemo = nil
     }
 
     /// Starts an ordered backend context reset without forcing synchronous input handlers to become

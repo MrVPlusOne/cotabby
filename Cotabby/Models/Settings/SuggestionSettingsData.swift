@@ -58,7 +58,6 @@ struct SuggestionCompletionSettings: Equatable {
 
 /// Optional request context and user-authored personalization.
 struct SuggestionContextSettings: Equatable {
-    var isClipboardContextEnabled: Bool
     var isSurfaceContextEnabled: Bool
     var isFastModeEnabled: Bool
     var userName: String
@@ -214,8 +213,6 @@ extension SuggestionSettingsData {
     var streamSuggestionsWhileGenerating: Bool { completion.streamSuggestionsWhileGenerating }
 
     var acceptanceGranularity: AcceptanceGranularity { completion.acceptanceGranularity }
-
-    var isClipboardContextEnabled: Bool { context.isClipboardContextEnabled }
 
     var isSurfaceContextEnabled: Bool { context.isSurfaceContextEnabled }
 

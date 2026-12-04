@@ -37,7 +37,7 @@ enum FoundationModelPromptRenderer {
                 + "quote the existing text.",
             "Match the existing language, register, casing, and punctuation. Continue the "
                 + "current sentence or thought rather than restarting it.",
-            "Use clipboard or screen context only when it directly helps the next words."
+            "Use screen context only when it directly helps the next words."
         ]
 
         // The declared-language hint refines the "match the existing language" rule above. It sits
@@ -145,13 +145,6 @@ enum FoundationModelPromptRenderer {
             sections.append("")
             sections.append("Earlier writing by the same user, to match their wording (do not repeat it):")
             sections.append(contentsOf: examples.map { "\"\($0)\"" })
-        }
-
-        if let clipboardContext = request.clipboardContext,
-           !clipboardContext.isEmpty {
-            sections.append("")
-            sections.append("User's clipboard:")
-            sections.append(clipboardContext)
         }
 
         sections.append(contentsOf: [

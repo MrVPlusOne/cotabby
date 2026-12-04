@@ -6,7 +6,7 @@ import Foundation
 /// preferences for collecting and using it.
 ///
 /// Why a separate subsystem: history is the only Cotabby data that outlives the field it came from.
-/// Everything else in a request (caret text, clipboard, screen) is ephemeral. Keeping these values
+/// Everything else in a request (caret text, screen) is ephemeral. Keeping these values
 /// apart from `SuggestionSettingsModel` lets the history store own its own storage, encryption, and
 /// lifecycle, while the suggestion pipeline only sees a narrow read contract
 /// (`SuggestionHistoryProviding`).

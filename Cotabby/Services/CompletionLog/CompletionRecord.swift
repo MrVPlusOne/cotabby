@@ -10,7 +10,6 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         var typedText: String
         var textAfterCaret: String
         var screenText: String?
-        var clipboardText: String?
         var languageInstruction: String?
         var lengthPreset: String?
     }

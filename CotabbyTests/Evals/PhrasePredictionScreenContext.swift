@@ -59,7 +59,7 @@ enum PhrasePredictionScreenContext {
             maxSuffixCharacters: request.maxSuffixCharacters, customRules: request.customRules,
             extendedContext: request.extendedContext,
             languageInstruction: promptVariant == "compact-language" ? compactLanguage : request.languageInstruction,
-            clipboardContext: request.clipboardContext, visualContextSummary: request.visualContextSummary,
+            visualContextSummary: request.visualContextSummary,
             surfaceContext: request.surfaceContext, usesCompactSurfaceContext: promptVariant == "compact-surface",
             tokenBudget: SuggestionRequestFactory.promptTokenBudget(
                 configuredBudget: configuration.llamaPromptTokenBudget,
@@ -74,7 +74,7 @@ enum PhrasePredictionScreenContext {
             maxSuffixCharacters: request.maxSuffixCharacters,
             completionLengthInstruction: request.completionLengthInstruction, userName: request.userName,
             customRules: request.customRules, extendedContext: request.extendedContext,
-            languageInstruction: request.languageInstruction, clipboardContext: request.clipboardContext,
+            languageInstruction: request.languageInstruction,
             visualContextSummary: request.visualContextSummary, surfaceContext: request.surfaceContext,
             isMultiLineEnabled: request.isMultiLineEnabled, requestID: request.requestID
         )

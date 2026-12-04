@@ -118,7 +118,6 @@ struct SuggestionSettingsSnapshot: Equatable, Sendable {
     /// prompt cue; otherwise it falls back to `selectedWordCountPreset.range`.
     let isUsingCustomWordCountRange: Bool
     let customWordCountRange: SuggestionWordRange
-    let isClipboardContextEnabled: Bool
     /// When true (the default), the request factory may condition prompts on the focused surface
     /// (app class, window title, web domain, field placeholder). Travels in the snapshot so
     /// generation uses the same value the Settings UI shows.

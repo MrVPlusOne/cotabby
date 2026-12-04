@@ -43,18 +43,15 @@ final class OnboardingTemplateRecommenderTests: XCTestCase {
         XCTAssertEqual(quick.wordCountPreset, .twoToFour)
         XCTAssertFalse(quick.enablesFastMode)
         XCTAssertFalse(quick.enablesMultiLine)
-        XCTAssertFalse(quick.enablesClipboardContext)
 
         let everyday = OnboardingTemplateRecommender.resolvePlan(for: .everyday, engine: .appleIntelligence)
         XCTAssertEqual(everyday.wordCountPreset, .fourToSeven)
         XCTAssertFalse(everyday.enablesFastMode)
         XCTAssertFalse(everyday.enablesMultiLine)
-        XCTAssertTrue(everyday.enablesClipboardContext)
 
         let powerful = OnboardingTemplateRecommender.resolvePlan(for: .powerful, engine: .appleIntelligence)
         XCTAssertEqual(powerful.wordCountPreset, .twelveToTwenty)
         XCTAssertFalse(powerful.enablesMultiLine)
-        XCTAssertTrue(powerful.enablesClipboardContext)
     }
 
     // MARK: - resolvePlan: Open Source engine (each tier maps to its GGUF)

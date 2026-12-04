@@ -34,7 +34,6 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             customRules: ["", "   "],
             extendedContext: " ",
             languageInstruction: "\n",
-            clipboardContext: "\t",
             visualContextSummary: "  "
         )
         XCTAssertEqual(prompt, "A new thought ")
@@ -66,7 +65,6 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             customRules: ["  terse ", "", "warm"],
             extendedContext: "Project Matcha ships in June.",
             languageInstruction: "Write in English.",
-            clipboardContext: "zoom link",
             visualContextSummary: "Calendar: Q3 planning 3pm",
             surfaceContext: SurfaceContext(
                 surfaceClass: .email, applicationName: "Mail", windowTitle: "Re: Q3",
@@ -80,7 +78,6 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
                 "Writing style: terse, warm.",
                 "Write in English.",
                 "Notes the writer keeps in mind: Project Matcha ships in June.",
-                "On the clipboard: zoom link",
                 "Nearby on screen: Calendar: Q3 planning 3pm",
                 "Later in the same passage:\n“ on Friday.”"
             ].joined(separator: "\n") + "\n\nthe meeting is at "
@@ -88,21 +85,19 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
     }
 
     /// Context runs from least to most volatile so a change re-decodes as little cached prompt as
-    /// possible: pinned clipboard, then the screen excerpt, then history examples (which move
-    /// every few words), then the following text and the caret prefix.
-    func test_historyExamplesFollowClipboardAndScreenText() {
+    /// possible: the screen excerpt, then history examples (which move every few words), then the
+    /// following text and the caret prefix.
+    func test_historyExamplesFollowScreenText() {
         let prompt = BaseCompletionPromptRenderer.prompt(
             prefixText: "the meeting is at ",
             userName: nil,
             trailingText: " on Friday.",
-            clipboardContext: "zoom link",
             visualContextSummary: "Calendar: Q3 planning 3pm",
             historyExamples: ["See you at the standup."]
         )
         XCTAssertEqual(
             prompt,
             [
-                "On the clipboard: zoom link",
                 "Nearby on screen: Calendar: Q3 planning 3pm",
                 "Earlier writing by the same author:\n“See you at the standup.”",
                 "Later in the same passage:\n“ on Friday.”"
@@ -160,7 +155,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
             prefixText: "abc",
             userName: nil,
             languageInstruction: "Write in English.",
-            clipboardContext: "zoom link",
+            visualContextSummary: "Calendar: Q3 planning 3pm",
             contextBudget: 3 + "Write in English.".count
         )
         XCTAssertEqual(prompt, "Write in English.\n\nabc")
@@ -274,7 +269,7 @@ final class BaseCompletionPromptRendererTests: XCTestCase {
                 prefixText: "abcd",
                 userName: nil,
                 languageInstruction: "Write in English.",
-                clipboardContext: "zoom link",
+                visualContextSummary: "Calendar: Q3 planning 3pm",
                 tokenBudget: testCase.tokenBudget
             )
             XCTAssertEqual(prompt, testCase.expected, "tokenBudget \(testCase.tokenBudget)")

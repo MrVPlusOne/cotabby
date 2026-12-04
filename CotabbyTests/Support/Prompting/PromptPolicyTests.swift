@@ -19,7 +19,7 @@ final class FoundationModelPromptRendererTests: XCTestCase {
             + "existing text.",
         "Match the existing language, register, casing, and punctuation. Continue the current "
             + "sentence or thought rather than restarting it.",
-        "Use clipboard or screen context only when it directly helps the next words."
+        "Use screen context only when it directly helps the next words."
     ]
 
     /// The single continuation demonstration. It must stay a prose example: an unconditional
@@ -96,11 +96,10 @@ final class FoundationModelPromptRendererTests: XCTestCase {
 
     /// Minimal request: app line, the prefix verbatim (edge whitespace included), and the length cue
     /// on the prompt channel. An unrecognized bundle gets no tone hint, and an empty suffix or empty
-    /// screen/clipboard strings add no sections.
+    /// screen string adds no section.
     func test_prompt_minimalRequestRendersExactSkeleton() {
         let request = makeRequest(
             prefixText: "  Hello from the field  ",
-            clipboardContext: "",
             visualContextSummary: ""
         )
 
@@ -119,7 +118,7 @@ final class FoundationModelPromptRendererTests: XCTestCase {
         )
     }
 
-    /// Every optional section in its fixed order: tone hint, surface facts, screen, clipboard,
+    /// Every optional section in its fixed order: tone hint, surface facts, screen,
     /// prefix, suffix, then the length cue. Surface facts mirror the llama preface so the two engines
     /// agree about the field (the placeholder is often the only label a field has).
     func test_prompt_fullRequestRendersEverySectionInOrder() {
@@ -128,7 +127,6 @@ final class FoundationModelPromptRendererTests: XCTestCase {
             bundleIdentifier: "com.apple.mail",
             prefixText: "Thanks for ",
             trailingText: " the update.",
-            clipboardContext: "Q3.xlsx",
             visualContextSummary: "Budget due Friday",
             surfaceContext: SurfaceContext(
                 surfaceClass: .email,
@@ -150,9 +148,6 @@ final class FoundationModelPromptRendererTests: XCTestCase {
                 "The text field is labeled \"Body\".",
                 "Screen content:",
                 "Budget due Friday",
-                "",
-                "User's clipboard:",
-                "Q3.xlsx",
                 "",
                 "Text before the caret:",
                 "Thanks for ",
@@ -275,7 +270,6 @@ final class FoundationModelPromptRendererTests: XCTestCase {
         prefixText: String,
         trailingText: String = "",
         maxSuffixCharacters: Int = 192,
-        clipboardContext: String? = nil,
         visualContextSummary: String? = nil,
         surfaceContext: SurfaceContext? = nil
     ) -> SuggestionRequest {
@@ -287,7 +281,6 @@ final class FoundationModelPromptRendererTests: XCTestCase {
             maxPredictionTokens: 16,
             maxSuffixCharacters: maxSuffixCharacters,
             completionLengthInstruction: "Return only the next 7 to 12 words.",
-            clipboardContext: clipboardContext,
             visualContextSummary: visualContextSummary,
             surfaceContext: surfaceContext
         )

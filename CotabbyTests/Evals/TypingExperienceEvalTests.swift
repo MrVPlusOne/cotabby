@@ -77,7 +77,7 @@ final class TypingExperienceEvalTests: XCTestCase {
         let rig = makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: text),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                selectedWordCountPreset: .twelveToTwenty, isClipboardContextEnabled: false,
+                selectedWordCountPreset: .twelveToTwenty,
                 isSurfaceContextEnabled: false, debounceMilliseconds: 1, showFollowingWords: showFollowing
             ), generationEngine: engine, configuration: LlamaEvalRuntime.configuration
         )
@@ -161,7 +161,7 @@ final class TypingExperienceEvalTests: XCTestCase {
         let rig = makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: prefix),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                selectedWordCountPreset: .twelveToTwenty, isClipboardContextEnabled: false,
+                selectedWordCountPreset: .twelveToTwenty,
                 isSurfaceContextEnabled: false, debounceMilliseconds: 1, streamSuggestionsWhileGenerating: true
             ), generationEngine: engine, configuration: LlamaEvalRuntime.configuration
         )
@@ -195,7 +195,7 @@ final class TypingExperienceEvalTests: XCTestCase {
         let target = "I look forward "
         let rig = makeCoordinatorRig(snapshot: source,
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
-                selectedWordCountPreset: .twelveToTwenty, isClipboardContextEnabled: false,
+                selectedWordCountPreset: .twelveToTwenty,
                 isSurfaceContextEnabled: false, debounceMilliseconds: 1
             ), generationEngine: engine, configuration: LlamaEvalRuntime.configuration)
         var stopped = false

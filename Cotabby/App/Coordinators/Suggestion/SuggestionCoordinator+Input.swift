@@ -168,8 +168,7 @@ extension SuggestionCoordinator {
             await self.awaitCachedGenerationContextResetIfNeeded()
             let prewarmContext = FocusedInputContext(snapshot: rawContext, generation: 0)
             // Build the prompt from the same context sources the first real request will read
-            // (`SuggestionCoordinator.buildRequest`): the pinned clipboard and any ready screen
-            // excerpt. The prefill is only worth its decode if the next request shares its bytes;
+            // (`SuggestionCoordinator.buildRequest`): any ready screen excerpt. The prefill is only worth its decode if the next request shares its bytes;
             // leaving these out made the first request diverge right after the surface line and
             // re-decode everything the prewarm had already paid for. The settings are the ones
             // captured when the field was focused, which is why this does not call that builder.
@@ -177,7 +176,6 @@ extension SuggestionCoordinator {
                 context: prewarmContext,
                 settings: settings,
                 configuration: configuration,
-                clipboardContext: self.pinnedClipboardContext(rawContext: rawContext),
                 visualContextSummary: self.screenExcerpt(for: prewarmContext),
                 historyExamples: self.historyExamples(for: prewarmContext)
             ).request

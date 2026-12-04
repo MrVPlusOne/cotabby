@@ -300,13 +300,13 @@ final class SuggestionInserter {
 
     /// The pasteboard item that carries a completion for the paste insert. Besides the text it carries
     /// the nspasteboard.org transient and concealed markers, so clipboard managers do not record the
-    /// completion into their history during the restore window, and Cotabby's own clipboard context
-    /// (`ClipboardContextProvider`) never reads its completion back as something the user copied.
+    /// completion into their history during the restore window: it is there only a few hundred
+    /// milliseconds, and it was built from the user's typing and screen.
     static func completionPasteboardItem(for text: String) -> NSPasteboardItem {
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
         // Readers test for the marker's presence; its data is ignored, so an empty value is enough.
-        for marker in ClipboardPrivacyPolicy.markersForCotabbyPasteWrites {
+        for marker in ["org.nspasteboard.TransientType", "org.nspasteboard.ConcealedType"] {
             item.setData(Data(), forType: NSPasteboard.PasteboardType(marker))
         }
         return item

@@ -21,7 +21,6 @@ final class SuggestionSettingsDomainTests: XCTestCase {
     func test_storeLoad_groupsExistingPersistenceKeysByOwningDomain() {
         defaults.set(false, forKey: "cotabbyGloballyEnabled")
         defaults.set(SuggestionEngineKind.appleIntelligence.rawValue, forKey: "cotabbySelectedEngine")
-        defaults.set(true, forKey: "cotabbyClipboardContextEnabled")
         defaults.set(false, forKey: "cotabbyShowAcceptanceHint")
         defaults.set(false, forKey: "cotabbyLowPowerModeAutoDisableEnabled")
         defaults.set(false, forKey: "cotabbySuggestWithinWords")
@@ -31,7 +30,6 @@ final class SuggestionSettingsDomainTests: XCTestCase {
 
         XCTAssertFalse(data.general.isGloballyEnabled)
         XCTAssertEqual(data.engine.selectedEngine, .appleIntelligence)
-        XCTAssertTrue(data.context.isClipboardContextEnabled)
         XCTAssertFalse(data.presentation.showAcceptanceHint)
         XCTAssertFalse(data.general.isLowPowerModeAutoDisableEnabled)
         XCTAssertFalse(data.completion.suggestWithinWords)

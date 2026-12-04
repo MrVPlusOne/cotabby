@@ -178,8 +178,7 @@ final class LlamaEvalScoringTests: XCTestCase {
         for evalCase in try loadRecallDataset() {
             let context = [
                 evalCase.precedingText,
-                evalCase.visualContextSummary ?? "",
-                evalCase.clipboardContext ?? ""
+                evalCase.visualContextSummary ?? ""
             ].joined(separator: " ")
             for fact in evalCase.expectation.mustContain {
                 XCTAssertTrue(
@@ -192,7 +191,7 @@ final class LlamaEvalScoringTests: XCTestCase {
 
     func testRecallDatasetCoversEveryContextSource() throws {
         let tags = Set(try loadRecallDataset().flatMap(\.tags))
-        for required in ["screen", "field", "field-long", "overflow", "clipboard"] {
+        for required in ["screen", "field", "field-long", "overflow"] {
             XCTAssertTrue(tags.contains(required), "recall dataset lost its \(required) coverage")
         }
     }

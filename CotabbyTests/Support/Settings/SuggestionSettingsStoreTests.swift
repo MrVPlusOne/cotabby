@@ -837,7 +837,6 @@ final class SuggestionSettingsStoreTests: XCTestCase {
         store.saveSelectedWordCountPreset(.fourToSeven)
         store.saveUsingCustomWordCountRange(true)
         store.saveCustomWordCountRange(low: 3, high: 9)
-        store.saveClipboardContextEnabled(true)
         store.saveSurfaceContextEnabled(false)
         store.saveFastModeEnabled(true)
         store.saveSuppressCompletionsOnTypo(false)

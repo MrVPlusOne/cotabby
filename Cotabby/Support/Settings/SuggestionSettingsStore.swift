@@ -144,7 +144,6 @@ struct SuggestionSettingsStore {
     /// Pre-#475 raw value for the shortest length tier. Kept here only so the read path can
     /// rewrite it to `.fourToSeven` on launch; never re-emitted to UserDefaults.
     private static let legacyShortPresetRawValue = "3-7"
-    private static let clipboardContextEnabledDefaultsKey = "cotabbyClipboardContextEnabled"
     private static let surfaceContextEnabledDefaultsKey = "cotabbySurfaceContextEnabled"
     private static let fastModeEnabledDefaultsKey = "cotabbyFastModeEnabled"
     private static let suppressCompletionsOnTypoDefaultsKey = "cotabbySuppressCompletionsOnTypo"
@@ -238,7 +237,6 @@ struct SuggestionSettingsStore {
         usingCustomWordCountRangeDefaultsKey,
         customWordCountLowWordsDefaultsKey,
         customWordCountHighWordsDefaultsKey,
-        clipboardContextEnabledDefaultsKey,
         surfaceContextEnabledDefaultsKey,
         fastModeEnabledDefaultsKey,
         suppressCompletionsOnTypoDefaultsKey,
@@ -368,7 +366,6 @@ struct SuggestionSettingsStore {
             high: userDefaults.object(forKey: Self.customWordCountHighWordsDefaultsKey) as? Int
                 ?? Self.defaultCustomWordCountHighWords
         )
-        let resolvedClipboardContextEnabled = bool(forKey: Self.clipboardContextEnabledDefaultsKey, default: false)
         // Defaults to true: knowing the app/window/domain is the difference between on-topic and
         // generic suggestions, the data never leaves the device, and the capture is one cached
         // Accessibility read per field. Users who want fully context-free prompts can switch it off.
@@ -579,7 +576,6 @@ struct SuggestionSettingsStore {
                 acceptanceGranularity: resolvedAcceptanceGranularity
             ),
             context: SuggestionContextSettings(
-                isClipboardContextEnabled: resolvedClipboardContextEnabled,
                 isSurfaceContextEnabled: resolvedSurfaceContextEnabled,
                 isFastModeEnabled: resolvedFastModeEnabled,
                 userName: resolvedUserName,
@@ -663,7 +659,6 @@ struct SuggestionSettingsStore {
         saveSelectedWordCountPreset(data.selectedWordCountPreset)
         saveUsingCustomWordCountRange(data.isUsingCustomWordCountRange)
         saveCustomWordCountRange(low: data.customWordCountLowWords, high: data.customWordCountHighWords)
-        saveClipboardContextEnabled(data.isClipboardContextEnabled)
         saveSurfaceContextEnabled(data.isSurfaceContextEnabled)
         saveFastModeEnabled(data.isFastModeEnabled)
         saveSuppressCompletionsOnTypo(data.suppressCompletionsOnTypo)
@@ -925,10 +920,6 @@ struct SuggestionSettingsStore {
         let normalized = SuggestionWordRange.clamped(low: low, high: high)
         userDefaults.set(normalized.lowWords, forKey: Self.customWordCountLowWordsDefaultsKey)
         userDefaults.set(normalized.highWords, forKey: Self.customWordCountHighWordsDefaultsKey)
-    }
-
-    func saveClipboardContextEnabled(_ enabled: Bool) {
-        userDefaults.set(enabled, forKey: Self.clipboardContextEnabledDefaultsKey)
     }
 
     func saveSurfaceContextEnabled(_ enabled: Bool) {

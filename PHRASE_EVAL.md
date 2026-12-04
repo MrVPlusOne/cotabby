@@ -176,7 +176,7 @@ before concurrent replay begins. A worker retains its prompt cache as the phrase
 condition, and all checkpoints and both conditions of a phrase stay on that worker. In-flight
 native generations run off the main actor; journal writes and spell checking remain serialized.
 The replay waits for final output, then advances through the **reference text regardless of the
-prediction**. A wrong prediction therefore cannot change later checkpoints. Clipboard, profile,
+prediction**. A wrong prediction therefore cannot change later checkpoints. Profile
 and custom rules are disabled. Use `LlamaTypingSessionEvalTests` separately for timing, streaming,
 acceptance, and cancellation behavior.
 

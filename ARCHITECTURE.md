@@ -76,7 +76,7 @@ CGEvent and focus poll
        -> availability and native correction
        -> debounce + current work identity
        -> SuggestionRequestFactory
-            -> bounded AX / surface / clipboard / visual / user context
+            -> bounded AX / surface / visual / user context
        -> SuggestionEngineRouter
             -> Apple | in-process llama | OpenAI-compatible endpoint
        -> SuggestionTextNormalizer + seam guards
@@ -360,20 +360,14 @@ the host's pixels (Screen Recording) and are asynchronous:
 - Screen Recording: optional, used only for screenshot-derived context.
 
 Context sources are independently enabled and bounded: recent AX prefix/trailing text, surface
-metadata, user rules/extended context, relevant clipboard content, visual OCR, language, and settings.
-Screen and clipboard text reach the prompt as read (no characters are replaced, so the model never sees
+metadata, user rules/extended context, visual OCR, language, and settings. There is no clipboard
+context. Screen text reaches the prompt as read (no characters are replaced, so the model never sees
 text that was not there); prompt renderers apply per-section budgets.
 
 Whether any of that context survives into the completion is measured, not assumed:
 `CotabbyTests/Fixtures/llama-recall-cases.json` hides a fact in each context source (same-field text,
-screen OCR, clipboard) and requires the completion to reproduce it. It is reported separately from the
+screen OCR) and requires the completion to reproduce it. It is reported separately from the
 continuation suite because averaging the two lets fluent prose hide a total failure to use context.
-
-[ClipboardContextProvider.swift](Cotabby/Services/Context/ClipboardContextProvider.swift) reads a
-fresh bounded value at request time rather than recording clipboard history. Relevance and distillation
-policies drop unrelated or excessive content. A copy marked concealed, transient, or auto-generated (the
-nspasteboard.org markers password managers set) is never read, and secret-shaped spans are redacted
-([ClipboardPrivacyPolicy.swift](Cotabby/Support/Context/ClipboardPrivacyPolicy.swift)).
 
 Visual context is one field-scoped session:
 
@@ -599,7 +593,6 @@ policies, prompt utilities, normalization, and layout logic should receive focus
 | Rapid Tab leaks to the host after exhausting a tail | PostExhaustionAcceptanceState, acceptance coordinator |
 | Acceptance key passes through or is stolen | InputMonitor, acceptance validation |
 | Wrong or repeated inserted text | SuggestionInserter, InputSuppressionController, reconciler |
-| Clipboard context is irrelevant | ClipboardRelevanceFilter, ClipboardContentDistiller |
 | Screenshot context is stale/noisy | VisualContextCoordinator, OCRTextHygiene |
 | Emoji or macro conflicts with suggestions | InlineCommandCoordinator, feature trigger machine |
 | Permission loop or lost grant | PermissionManager, PermissionGuidanceController, app identity |

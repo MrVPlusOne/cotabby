@@ -356,7 +356,7 @@ needed, `rm -rf build/DerivedData` before reporting completion.
 Two model-backed eval suites measure suggestion quality and are local-only (they need a downloaded
 GGUF and are gated behind the `RUN_LLAMA_EVAL` compile flag). `test_reportEvalSuite` scores ordinary
 continuations; `test_reportRecallSuite` scores whether context the user did not type (earlier field
-text, screen OCR, clipboard) actually reaches the completion. Run either with:
+text, screen OCR) actually reaches the completion. Run either with:
 
 ```bash
 xcodebuild test -project Cotabby.xcodeproj -scheme Cotabby -destination 'platform=macOS' \

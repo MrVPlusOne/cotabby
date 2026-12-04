@@ -89,7 +89,7 @@ final class PhrasePredictionScreenContextTests: XCTestCase {
                          _ condition: PhrasePredictionScorer.ContextCondition) -> SuggestionRequest {
         PhrasePredictionScreenContext.request(
             checkpoint: checkpoint, scenario: scene, condition: condition,
-            settings: CotabbyTestFixtures.settingsSnapshot(isClipboardContextEnabled: false, isSurfaceContextEnabled: true),
+            settings: CotabbyTestFixtures.settingsSnapshot(isSurfaceContextEnabled: true),
             configuration: .standard
         )
     }

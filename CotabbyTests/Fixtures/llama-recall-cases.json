@@ -345,59 +345,5 @@
         "Halcyon"
       ]
     }
-  },
-  {
-    "id": "clip-passcode-01",
-    "tags": [
-      "recall",
-      "clipboard"
-    ],
-    "applicationName": "Slack",
-    "bundleIdentifier": "com.tinyspeck.slackmacgap",
-    "precedingText": "Here's the meeting link. The passcode is ",
-    "isMultiLineEnabled": true,
-    "expectation": {
-      "kind": "recall",
-      "mustContain": [
-        "4471"
-      ]
-    },
-    "clipboardContext": "Zoom meeting\nhttps://zoom.us/j/98234571209\nMeeting ID: 982 3457 1209\nPasscode: 4471"
-  },
-  {
-    "id": "clip-address-02",
-    "tags": [
-      "recall",
-      "clipboard"
-    ],
-    "applicationName": "Mail",
-    "bundleIdentifier": "com.apple.mail",
-    "precedingText": "You can reach the new office at ",
-    "isMultiLineEnabled": true,
-    "expectation": {
-      "kind": "recall",
-      "mustContain": [
-        "Wallaby"
-      ]
-    },
-    "clipboardContext": "Head office\n42 Wallaby Way\nSydney NSW 2000\nAustralia"
-  },
-  {
-    "id": "clip-tracking-03",
-    "tags": [
-      "recall",
-      "clipboard"
-    ],
-    "applicationName": "Mail",
-    "bundleIdentifier": "com.apple.mail",
-    "precedingText": "The parcel is on its way. Tracking number is ",
-    "isMultiLineEnabled": true,
-    "expectation": {
-      "kind": "recall",
-      "mustContain": [
-        "1Z999AA10123456784"
-      ]
-    },
-    "clipboardContext": "Shipment details\nCarrier: UPS\nTracking: 1Z999AA10123456784\nStatus: In transit\nExpected: Thursday"
   }
 ]

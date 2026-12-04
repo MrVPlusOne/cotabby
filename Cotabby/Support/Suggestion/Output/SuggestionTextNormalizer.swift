@@ -394,7 +394,6 @@ enum SuggestionTextNormalizer {
         "Final instruction:",
         "Screen context:",
         "Screen content:",
-        "User's clipboard:",
         "Continuation:",
         "Application:",
         "Task:",

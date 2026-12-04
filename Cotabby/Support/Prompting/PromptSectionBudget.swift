@@ -4,7 +4,7 @@ import Foundation
 /// Pure character-budget allocator for the base-model prompt.
 ///
 /// Why this exists:
-/// Once the base prompt carries optional context (a glossary, clipboard, screen OCR, the text after
+/// Once the base prompt carries optional context (a glossary, screen OCR, the text after
 /// the caret), an unbounded concatenation can crowd out the one thing that actually matters, the
 /// caret text the model must continue, or blow the model's context window. This allocator lets each
 /// section declare a priority and a min/max character budget; `allocate` fills sections

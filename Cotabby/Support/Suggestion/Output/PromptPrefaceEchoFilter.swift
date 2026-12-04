@@ -21,7 +21,6 @@ nonisolated enum PromptPrefaceEchoFilter {
         "Match the language of the text before the caret",
         "Notes the writer keeps in mind:",
         "Nearby on screen:",
-        "On the clipboard:",
         "Later in the same passage:",
         "Earlier writing by the same author:"
     ] + surfaceLineOpeners

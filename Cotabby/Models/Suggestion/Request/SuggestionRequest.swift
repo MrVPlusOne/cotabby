@@ -63,8 +63,6 @@ struct SuggestionRequest: Equatable, Sendable {
     /// override: it tells the model to match the surrounding text and only fall back to the declared
     /// languages when that text is ambiguous, which protects code-switching.
     let languageInstruction: String?
-    /// Ephemeral clipboard context captured only when the user has enabled clipboard prompting.
-    let clipboardContext: String?
     /// Ephemeral screen context summary injected only when available for the active text field.
     let visualContextSummary: String?
     /// The composed writing-surface description (app class, window title, domain, placeholder),
@@ -105,7 +103,6 @@ struct SuggestionRequest: Equatable, Sendable {
         customRules: [String],
         extendedContext: String? = nil,
         languageInstruction: String?,
-        clipboardContext: String?,
         visualContextSummary: String?,
         surfaceContext: SurfaceContext? = nil,
         historyExamples: [String] = [],
@@ -130,7 +127,6 @@ struct SuggestionRequest: Equatable, Sendable {
         self.customRules = customRules
         self.extendedContext = extendedContext
         self.languageInstruction = languageInstruction
-        self.clipboardContext = clipboardContext
         self.visualContextSummary = visualContextSummary
         self.surfaceContext = surfaceContext
         self.historyExamples = historyExamples

@@ -73,7 +73,6 @@ final class SuggestionSettingsModel: ObservableObject {
     @Published private(set) var isUsingCustomWordCountRange: Bool
     @Published private(set) var customWordCountLowWords: Int
     @Published private(set) var customWordCountHighWords: Int
-    @Published private(set) var isClipboardContextEnabled: Bool
     /// When on (the default), prompts may state which app, window, domain, and field the user is
     /// typing in. See `SurfaceContextComposer` for what is actually rendered.
     @Published private(set) var isSurfaceContextEnabled: Bool
@@ -232,7 +231,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
         customWordCountHighWords = data.customWordCountHighWords
-        isClipboardContextEnabled = data.isClipboardContextEnabled
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
         suppressCompletionsOnTypo = data.suppressCompletionsOnTypo
@@ -316,7 +314,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isUsingCustomWordCountRange = data.isUsingCustomWordCountRange
         customWordCountLowWords = data.customWordCountLowWords
         customWordCountHighWords = data.customWordCountHighWords
-        isClipboardContextEnabled = data.isClipboardContextEnabled
         isSurfaceContextEnabled = data.isSurfaceContextEnabled
         isFastModeEnabled = data.isFastModeEnabled
         suppressCompletionsOnTypo = data.suppressCompletionsOnTypo
@@ -421,7 +418,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 acceptanceGranularity: acceptanceGranularity
             ),
             context: SuggestionContextSettings(
-                isClipboardContextEnabled: isClipboardContextEnabled,
                 isSurfaceContextEnabled: isSurfaceContextEnabled,
                 isFastModeEnabled: isFastModeEnabled,
                 userName: userName,
@@ -484,7 +480,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 low: settings.completion.customWordCountLowWords,
                 high: settings.completion.customWordCountHighWords
             ),
-            isClipboardContextEnabled: settings.context.isClipboardContextEnabled,
             isSurfaceContextEnabled: settings.context.isSurfaceContextEnabled,
             userName: settings.context.userName,
             customRules: settings.context.customRules,
@@ -760,15 +755,6 @@ final class SuggestionSettingsModel: ObservableObject {
 
         isSurfaceContextEnabled = enabled
         store.saveSurfaceContextEnabled(enabled)
-    }
-
-    func setClipboardContextEnabled(_ enabled: Bool) {
-        guard isClipboardContextEnabled != enabled else {
-            return
-        }
-
-        isClipboardContextEnabled = enabled
-        store.saveClipboardContextEnabled(enabled)
     }
 
     func setFastModeEnabled(_ enabled: Bool) {
@@ -1707,8 +1693,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
             ),
             // The three typo settings share one inner publisher so this slot stays within
             // Combine's four-upstream cap while carrying the full correction policy.
-            Publishers.CombineLatest4(
-                $isClipboardContextEnabled,
+            Publishers.CombineLatest3(
                 $isFastModeEnabled,
                 $mirrorPreference,
                 Publishers.CombineLatest3(
@@ -1770,7 +1755,7 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                 let (combinedSettings, contextToggles, profile, timing) = primaryTuple
                 let (globalState, disabledAppRules, engine, wordCountPreset) = combinedSettings
                 let (globallyEnabled, pauseState) = globalState
-                let (clipboardContextEnabled, fastModeEnabled, mirrorPreference, typoToggles) = contextToggles
+                let (fastModeEnabled, mirrorPreference, typoToggles) = contextToggles
                 let (suppressOnTypo, offerCorrections, automaticallyFixTypos) = typoToggles
                 let (userName, customRules, responseLanguages, enabledSpellingDictionaryCodes) = profile
                 let (debounce, focusPoll, generationToggles, acceptToggles) = timing
@@ -1791,7 +1776,6 @@ extension SuggestionSettingsModel: SuggestionSettingsProviding {
                     selectedWordCountPreset: wordCountPreset,
                     isUsingCustomWordCountRange: isCustomActive,
                     customWordCountRange: SuggestionWordRange.clamped(low: customLow, high: customHigh),
-                    isClipboardContextEnabled: clipboardContextEnabled,
                     isSurfaceContextEnabled: surfaceContextEnabled,
                     userName: userName,
                     customRules: customRules,

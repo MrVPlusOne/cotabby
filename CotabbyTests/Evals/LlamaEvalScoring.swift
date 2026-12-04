@@ -18,7 +18,7 @@ enum LlamaEvalExpectationKind: String, Decodable {
     /// Showing is fine unless the text contains one of `forbidden`; suppression also correct.
     case forbidden
     /// The completion must reproduce specific facts (`mustContain`) that are only available from
-    /// the case's context: earlier text in the same field, injected screen OCR, or the clipboard.
+    /// the case's context: earlier text in the same field or injected screen OCR.
     /// This is the context-recall capability — the model has to USE what it was given, not just
     /// write plausible prose — so suppression is a miss, not an acceptable abstention.
     case recall
@@ -81,15 +81,12 @@ struct LlamaEvalCase: Decodable, Equatable {
     /// `ScreenshotContextGenerator` would have produced. Present only on cases that test whether
     /// the model uses what is visible around the user.
     var visualContextSummary: String?
-    /// Clipboard text to inject, standing in for what the coordinator would have pinned. Enables
-    /// the clipboard section in settings for that case only.
-    var clipboardContext: String?
     let expectation: LlamaEvalExpectation
 
     private enum CodingKeys: String, CodingKey {
         case id, tags, applicationName, bundleIdentifier
         case precedingText, trailingText, isMultiLineEnabled, expectation
-        case visualContextSummary, clipboardContext
+        case visualContextSummary
     }
 
     init(from decoder: Decoder) throws {
@@ -103,7 +100,6 @@ struct LlamaEvalCase: Decodable, Equatable {
         trailingText = try container.decodeIfPresent(String.self, forKey: .trailingText) ?? ""
         isMultiLineEnabled = try container.decodeIfPresent(Bool.self, forKey: .isMultiLineEnabled) ?? true
         visualContextSummary = try container.decodeIfPresent(String.self, forKey: .visualContextSummary)
-        clipboardContext = try container.decodeIfPresent(String.self, forKey: .clipboardContext)
         expectation = try container.decode(LlamaEvalExpectation.self, forKey: .expectation)
     }
 
@@ -116,7 +112,6 @@ struct LlamaEvalCase: Decodable, Equatable {
         trailingText: String = "",
         isMultiLineEnabled: Bool = true,
         visualContextSummary: String? = nil,
-        clipboardContext: String? = nil,
         expectation: LlamaEvalExpectation
     ) {
         self.id = id
@@ -127,7 +122,6 @@ struct LlamaEvalCase: Decodable, Equatable {
         self.trailingText = trailingText
         self.isMultiLineEnabled = isMultiLineEnabled
         self.visualContextSummary = visualContextSummary
-        self.clipboardContext = clipboardContext
         self.expectation = expectation
     }
 

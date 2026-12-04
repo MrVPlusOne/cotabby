@@ -75,7 +75,7 @@ final class LlamaSuggestionEvalTests: XCTestCase {
     }
 
     /// Context-recall suite: every case hides a fact in the context (earlier in the same field,
-    /// on screen, or on the clipboard) and requires the completion to reproduce it.
+    /// or on screen) and requires the completion to reproduce it.
     ///
     /// Kept as its own dataset and its own report rather than folded into the continuation suite,
     /// because the two measure different things and mixing them would let fluent-but-ignorant
@@ -174,16 +174,12 @@ final class LlamaSuggestionEvalTests: XCTestCase {
         let settings = CotabbyTestFixtures.settingsSnapshot(
             selectedEngine: .llamaOpenSource,
             selectedWordCountPreset: .twelveToTwenty,
-            // Only a case that supplies clipboard text turns the section on, so the ordinary
-            // continuation cases keep the exact prompt shape they have always been scored against.
-            isClipboardContextEnabled: evalCase.clipboardContext != nil,
             isMultiLineEnabled: evalCase.isMultiLineEnabled
         )
         let request = SuggestionRequestFactory.buildRequest(
             context: context,
             settings: settings,
             configuration: LlamaEvalRuntime.configuration,
-            clipboardContext: evalCase.clipboardContext,
             visualContextSummary: evalCase.visualContextSummary
         ).request
 

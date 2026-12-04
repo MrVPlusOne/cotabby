@@ -41,7 +41,6 @@ final class OnboardingTemplateWizardRulesTests: XCTestCase {
         XCTAssertEqual(resolved.wordCountPreset, base.wordCountPreset)
         XCTAssertEqual(resolved.enablesFastMode, base.enablesFastMode)
         XCTAssertEqual(resolved.enablesMultiLine, base.enablesMultiLine)
-        XCTAssertEqual(resolved.enablesClipboardContext, base.enablesClipboardContext)
     }
 
     func test_currentModelOutsideTheCatalog_fallsBackToTheTemplatePlan() {

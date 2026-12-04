@@ -87,7 +87,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
             model.selectWordCountPreset(.twelveToTwenty)
             model.setUsingCustomWordCountRange(true)
             model.setCustomWordCountRange(low: 3, high: 9)
-            model.setClipboardContextEnabled(false)
             model.setFastModeEnabled(true)
             model.setSuppressCompletionsOnTypo(true)
             model.setOfferTypoCorrections(true)
@@ -137,7 +136,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertTrue(reloaded.isUsingCustomWordCountRange)
         XCTAssertEqual(reloaded.customWordCountLowWords, 3)
         XCTAssertEqual(reloaded.customWordCountHighWords, 9)
-        XCTAssertFalse(reloaded.isClipboardContextEnabled)
         XCTAssertTrue(reloaded.isFastModeEnabled)
         XCTAssertTrue(reloaded.suppressCompletionsOnTypo)
         XCTAssertTrue(reloaded.offerTypoCorrections)
@@ -205,7 +203,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.selectWordCountPreset(.fourToSeven)
         model.setUsingCustomWordCountRange(true)
         model.setCustomWordCountRange(low: 3, high: 9)
-        model.setClipboardContextEnabled(true)
         model.setSurfaceContextEnabled(false)
         model.setFastModeEnabled(true)
         model.setSuppressCompletionsOnTypo(false)
@@ -258,7 +255,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.isUsingCustomWordCountRange, pristine.isUsingCustomWordCountRange)
         XCTAssertEqual(model.customWordCountLowWords, pristine.customWordCountLowWords)
         XCTAssertEqual(model.customWordCountHighWords, pristine.customWordCountHighWords)
-        XCTAssertEqual(model.isClipboardContextEnabled, pristine.isClipboardContextEnabled)
         XCTAssertEqual(model.isSurfaceContextEnabled, pristine.isSurfaceContextEnabled)
         XCTAssertEqual(model.isFastModeEnabled, pristine.isFastModeEnabled)
         XCTAssertEqual(model.suppressCompletionsOnTypo, pristine.suppressCompletionsOnTypo)
@@ -503,7 +499,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.selectWordCountPreset(.fourToSeven)
         model.setUsingCustomWordCountRange(true)
         model.setCustomWordCountRange(low: 3, high: 9)
-        model.setClipboardContextEnabled(true)
         model.setSurfaceContextEnabled(false)
         model.setFastModeEnabled(true)
         model.setMirrorPreference(.alwaysMirror)
@@ -601,13 +596,11 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(makeModel().enabledSpellingDictionaryCodes, ["de", "ru"])
     }
 
-    /// Clipboard text only reaches a prompt after an explicit opt-in, so a fresh install must start
-    /// with it off both in the model and in the snapshot the request factory reads.
-    func test_freshModel_keepsClipboardContextAndFastModeOffAndMirrorAutomatic() {
+    /// A fresh install starts with fast mode off and the mirror automatic, both in the model and
+    /// in the snapshot the request factory reads.
+    func test_freshModel_keepsFastModeOffAndMirrorAutomatic() {
         let model = makeModel()
 
-        XCTAssertFalse(model.isClipboardContextEnabled)
-        XCTAssertFalse(model.snapshot.isClipboardContextEnabled)
         XCTAssertFalse(model.isFastModeEnabled)
         XCTAssertFalse(model.snapshot.isFastModeEnabled)
         XCTAssertEqual(model.mirrorPreference, .auto)
@@ -1147,7 +1140,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         model.selectWordCountPreset(.fourToSeven)
         model.disableApplication(bundleIdentifier: "com.example.blocked", displayName: "Blocked")
         model.pauseSuggestions(for: .indefinitely)
-        model.setClipboardContextEnabled(true)
         model.setFastModeEnabled(false)
         model.setMirrorPreference(.alwaysMirror)
         model.setSuppressCompletionsOnTypo(true)
@@ -1183,7 +1175,6 @@ final class SuggestionSettingsModelTests: XCTestCase {
         XCTAssertEqual(published.disabledAppBundleIdentifiers, ["com.example.blocked"])
         XCTAssertEqual(published.isGloballyEnabled, true)
         XCTAssertEqual(published.isTemporarilyPaused, true)
-        XCTAssertEqual(published.isClipboardContextEnabled, true)
         XCTAssertEqual(published.isFastModeEnabled, false)
         XCTAssertEqual(published.mirrorPreference, .alwaysMirror)
         XCTAssertEqual(published.suppressCompletionsOnTypo, true)

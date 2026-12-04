@@ -73,7 +73,7 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             inputs: .init(
                 typedText: request.prefixText,
                 textAfterCaret: String(context.trailingText.prefix(request.maxSuffixCharacters)),
-                screenText: request.visualContextSummary, clipboardText: request.clipboardContext,
+                screenText: request.visualContextSummary,
                 languageInstruction: request.languageInstruction,
                 lengthPreset: request.wordRange.map { "\($0.lowWords)-\($0.highWords)" }
             ),
