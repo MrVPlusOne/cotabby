@@ -264,7 +264,8 @@ final class PhrasePredictionEvalTests: XCTestCase {
             let result = try await engine.generateSuggestion(for: request)
             try Task.checkCancellation()
             let references = Set(WordCompletionFallback.referenceWords(precedingText: checkpoint.prefix,
-                trailingText: request.context.trailingText, glossary: settings.extendedContext).map { $0.lowercased() })
+                trailingText: request.context.trailingText, glossary: settings.extendedContext,
+                screenText: request.visualContextSummary ?? "").map { $0.lowercased() })
             let decision = CompletionSeamGuard.presentation(precedingText: checkpoint.prefix, completion: result.text, isFinal: true,
                 spellingAssessment: { word in
                     if references.contains(word.lowercased()) || !spellChecker.isTypo(word) { return .known }

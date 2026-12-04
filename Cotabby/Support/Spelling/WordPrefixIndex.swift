@@ -47,15 +47,18 @@ nonisolated struct WordPrefixIndex: Sendable {
 }
 
 /// Pure local fallback and reference vocabulary for one request. The coordinator supplies only
-/// bounded current-document text and the user's existing glossary; nothing is persisted or sent
-/// to a backend. Reference words also prevent spelling checks from rejecting established jargon.
+/// bounded current-document text, the screen text the request was given and the user's existing
+/// glossary; nothing is persisted or sent to a backend. Reference words also prevent spelling
+/// checks from rejecting established jargon and names, such as a name copied from the screen.
 nonisolated enum WordCompletionFallback {
-    static func referenceWords(precedingText: String, trailingText: String, glossary: String) -> Set<String> {
+    static func referenceWords(
+        precedingText: String, trailingText: String, glossary: String, screenText: String = ""
+    ) -> Set<String> {
         var preceding = String(precedingText.suffix(4000))
         if let partial = CaretWordContext.unfinishedWord(in: preceding) {
             preceding.removeLast(partial.count)
         }
-        let source = preceding + " " + trailingText.prefix(2000) + " " + glossary.prefix(1300)
+        let source = preceding + " " + trailingText.prefix(2000) + " " + glossary.prefix(1300) + " " + screenText.suffix(4000)
         return Set(source.split(whereSeparator: { !$0.isLetter && !CaretWordContext.isConnector($0) })
             .filter { $0.first?.isLetter == true && $0.last?.isLetter == true }
             .map(String.init))

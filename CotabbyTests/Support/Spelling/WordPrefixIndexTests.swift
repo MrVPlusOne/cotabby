@@ -70,4 +70,14 @@ final class WordPrefixIndexTests: XCTestCase {
         XCTAssertNil(WordCompletionFallback.suffix(for: "Cota", references: ["Cotabby", "Cotangent"], dictionaryCandidates: []))
         XCTAssertNil(WordCompletionFallback.suffix(for: "schedu", references: [], dictionaryCandidates: []))
     }
+
+    /// Words in the screen text the request was given are reference vocabulary too, so a name
+    /// copied from the screen is never judged a typo.
+    func testScreenTextWordsAreReferenceVocabulary() {
+        let words = WordCompletionFallback.referenceWords(
+            precedingText: "I think Junh", trailingText: "", glossary: "", screenText: "Junhong still has not switched."
+        )
+        XCTAssertTrue(words.contains("Junhong"))
+        XCTAssertFalse(words.contains("Junh"))
+    }
 }

@@ -718,28 +718,21 @@ final class CompletionSeamGuardTests: XCTestCase {
         )
     }
 
-    /// Abandoning a fragment for a new word is suppressed when the checker can correct the
-    /// fragment, even though the new word does not repeat it. An uncorrectable fragment (a name,
-    /// jargon) may legitimately be finished by the writer, so the phrase stays visible.
-    func testAbandonedFragmentDependsOnWhetherItIsACorrectableTypo() {
-        XCTAssertEqual(
-            CompletionSeamGuard.presentation(
-                precedingText: "the cta",
-                completion: " is here",
-                isFinal: true,
-                spellingAssessment: { $0 == "cta" ? .correctableTypo : .known }
-            ),
-            .suppress(.abandonedWord(word: "cta"))
-        )
-        XCTAssertEqual(
-            CompletionSeamGuard.presentation(
-                precedingText: "the cta",
-                completion: " is here",
-                isFinal: true,
-                spellingAssessment: { $0 == "cta" ? .uncorrectableTypo : .known }
-            ),
-            .show(text: " is here", wordOnly: false)
-        )
+    /// A word the writer typed is theirs: a next word after it is shown even when the spell checker
+    /// would correct that word. Judging it hid " still has not switched" after "Junhong", a name
+    /// copied from the screen, and correct next words after the writer's own typos.
+    func testATypedWordTheCheckerWouldCorrectDoesNotHideTheNextWords() {
+        for assessment in [CompletionSeamGuard.SpellingAssessment.correctableTypo, .uncorrectableTypo] {
+            XCTAssertEqual(
+                CompletionSeamGuard.presentation(
+                    precedingText: "For some reason, I think Junhong",
+                    completion: " still has not switched",
+                    isFinal: true,
+                    spellingAssessment: { $0 == "Junhong" ? assessment : .known }
+                ),
+                .show(text: " still has not switched", wordOnly: false)
+            )
+        }
     }
 
     /// Interior capitals mark an identifier (`myVariable`), which the natural-language spelling

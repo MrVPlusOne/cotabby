@@ -41,6 +41,11 @@ nonisolated struct ScreenTextPin {
         return live
     }
 
+    /// The screen text requests in `identity`'s field were last given, without taking a newer one.
+    func pinnedText(for identity: FocusedInputIdentity) -> String? {
+        identity == self.identity ? pinned : nil
+    }
+
     /// True when a pause has begun and the newest reading differs from the text requests used, so
     /// reading it into the model now saves the next keystroke a full reread.
     func hasNewerText(for identity: FocusedInputIdentity, live: String?, at time: TimeInterval) -> Bool {

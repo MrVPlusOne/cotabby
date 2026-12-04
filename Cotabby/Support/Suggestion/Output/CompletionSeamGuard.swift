@@ -99,14 +99,14 @@ nonisolated enum CompletionSeamGuard {
                                                       isFinal: isFinal, spellingAssessment: spellingAssessment) {
             return joined
         }
-        // A generated boundary cannot silently abandon a fragment. Repeating that fragment as
-        // the beginning of a longer new word catches `roo` + ` room`, even when a dictionary
-        // happens to recognize `roo`. A known completed word such as `car` may still start a phrase.
+        // A generated boundary cannot silently abandon a fragment: repeating it as the beginning
+        // of a longer new word (`roo` + ` room`) shows the model took the word as unfinished. A
+        // word the writer typed is otherwise theirs, even when the spell checker would correct it:
+        // judging it made names ("Junhong", copied from the screen) and the writer's own typos
+        // hide correct next words.
         if let prefix, completion.first?.isWhitespace == true {
             let firstWord = String(completion.drop(while: { $0.isWhitespace }).prefix(while: { $0.isLetter }))
-            let repeatsFragment = firstWord.count > prefix.count
-                && firstWord.lowercased().hasPrefix(prefix.lowercased())
-            if repeatsFragment || spellingAssessment(prefix) == .correctableTypo {
+            if firstWord.count > prefix.count, firstWord.lowercased().hasPrefix(prefix.lowercased()) {
                 return .suppress(.abandonedWord(word: prefix))
             }
         }

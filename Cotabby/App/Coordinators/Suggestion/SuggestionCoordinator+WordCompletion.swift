@@ -14,7 +14,7 @@ extension SuggestionCoordinator {
             let following = String(prediction.dropFirst(visibleText.count))
             if case .show = CompletionSeamGuard.presentation(
                 precedingText: context.precedingText + visibleText + " ", completion: following,
-                isFinal: isFinal, spellingAssessment: { self.completionSpellingAssessment(for: $0) }
+                isFinal: isFinal, spellingAssessment: spellingAssessor(context: context)
             ) { buffered = prediction }
         }
         if !isFinal {
@@ -36,24 +36,32 @@ extension SuggestionCoordinator {
     func completionPresentation(
         text: String, context: FocusedInputContext, isFinal: Bool
     ) -> CompletionSeamGuard.PresentationDecision {
-        let references = completionReferenceWords(context: context)
-        let knownReferences = Set(references.map { $0.lowercased() })
-        return CompletionSeamGuard.presentation(
+        CompletionSeamGuard.presentation(
             precedingText: context.precedingText, completion: text, isFinal: isFinal,
-            spellingAssessment: { word in
-                if knownReferences.contains(word.lowercased()) { return .known }
-                if let cached = self.suggestionStreamingState.spellingAssessments[word] { return cached }
-                let assessment = self.completionSpellingAssessment(for: word)
-                self.suggestionStreamingState.spellingAssessments[word] = assessment
-                return assessment
-            }
+            spellingAssessment: spellingAssessor(context: context)
         )
     }
 
+    /// Spelling as the seam guard sees it: a word in the document, the glossary or the screen text
+    /// the request was given is known (a name copied from the screen is not a typo); anything else
+    /// goes to the spell checker, memoized per word.
+    private func spellingAssessor(context: FocusedInputContext) -> (String) -> CompletionSeamGuard.SpellingAssessment {
+        let knownReferences = Set(completionReferenceWords(context: context).map { $0.lowercased() })
+        return { word in
+            if knownReferences.contains(word.lowercased()) { return .known }
+            if let cached = self.suggestionStreamingState.spellingAssessments[word] { return cached }
+            let assessment = self.completionSpellingAssessment(for: word)
+            self.suggestionStreamingState.spellingAssessments[word] = assessment
+            return assessment
+        }
+    }
+
     func completionReferenceWords(context: FocusedInputContext) -> Set<String> {
-        WordCompletionFallback.referenceWords(precedingText: context.precedingText,
-                                             trailingText: context.trailingText,
-                                             glossary: settingsSnapshot.extendedContext)
+        let field = FocusedInputIdentity(elementIdentifier: context.elementIdentifier, focusChangeSequence: context.focusChangeSequence)
+        return WordCompletionFallback.referenceWords(precedingText: context.precedingText,
+                                                    trailingText: context.trailingText,
+                                                    glossary: settingsSnapshot.extendedContext,
+                                                    screenText: screenTextPin.pinnedText(for: field) ?? "")
     }
 
     /// A final unusable model result may fall back to a single exact-prefix word ending. This
