@@ -139,13 +139,12 @@ protocol SuggestionGenerating: AnyObject {
     /// Decodes up to `maxTokens` more tokens of a suggestion from the model's own last token, for a
     /// refill (see `SuggestionContinuation`). The result's `text` is only what the refill adds.
     /// Nil when the engine cannot continue or the added text would not extend the suggestion.
+    /// Deliberately without a default: a wrapper that forgot to forward it dropped every refill.
     func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult?
 }
 
 extension SuggestionGenerating {
     func prewarm(for request: SuggestionRequest) async {}
-
-    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? { nil }
 
     func generateSuggestion(
         for request: SuggestionRequest,

@@ -44,6 +44,7 @@ final class SuggestionEngineRouterRoutingTests: XCTestCase {
         func prewarm(for request: SuggestionRequest) async {
             prewarmCount += 1
         }
+        func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? { nil }
     }
 
 

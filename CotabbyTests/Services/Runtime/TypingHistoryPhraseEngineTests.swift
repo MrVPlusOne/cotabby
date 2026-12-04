@@ -22,6 +22,9 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
             return SuggestionResult(generation: request.generation, rawText: " model", text: " model", latency: 0.1)
         }
         func resetCachedGenerationContext() async {}
+        func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+            SuggestionResult(generation: continuation.request.generation, rawText: " more", text: " more", latency: 0.1)
+        }
     }
 
     private func makeEngine(phrase: String?, engine: SuggestionEngineKind = .appleIntelligence)
@@ -43,6 +46,18 @@ final class TypingHistoryPhraseEngineTests: XCTestCase {
         XCTAssertEqual(result.text, " Senad")
         XCTAssertTrue(result.spacingIsExact)
         XCTAssertEqual(base.calls, 0)
+    }
+
+    /// Refills of a model suggestion reach the model engine. Round 12 shipped with the wrapper
+    /// answering nil, which dropped every refill.
+    func test_refillsReachTheWrappedEngine() async {
+        let (engine, _, _) = makeEngine(phrase: nil)
+        let continuation = SuggestionContinuation(
+            generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: []),
+            request: CotabbyTestFixtures.suggestionRequest(), normalizedText: " model"
+        )
+        let result = await engine.continueSuggestion(continuation, maxTokens: 6)
+        XCTAssertEqual(result?.text, " more")
     }
 
     func test_noPhraseFallsThroughToTheModel() async throws {

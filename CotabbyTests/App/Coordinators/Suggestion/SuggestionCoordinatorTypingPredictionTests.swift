@@ -452,3 +452,10 @@ private final class ControlledTypingEngine: SuggestionGenerating {
 
     func resetCachedGenerationContext() async {}
 }
+
+extension ControlledTypingEngine {
+    /// Test engine: no continuation unless it wraps a real engine.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        nil
+    }
+}

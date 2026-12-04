@@ -232,3 +232,10 @@ final class UnavailableSuggestionEngine: SuggestionGenerating {
 
     func resetCachedGenerationContext() async {}
 }
+
+extension UnavailableSuggestionEngine {
+    /// Nothing to continue.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        nil
+    }
+}

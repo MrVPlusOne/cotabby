@@ -332,5 +332,10 @@ final class FoundationModelSuggestionEngine {
 }
 
 @available(macOS 26.0, *)
-extension FoundationModelSuggestionEngine: SuggestionGenerating {}
+extension FoundationModelSuggestionEngine: SuggestionGenerating {
+    /// Apple Intelligence keeps no decode to continue.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        nil
+    }
+}
 #endif

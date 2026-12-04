@@ -319,6 +319,9 @@ private final class ExperienceRecordingEngine: SuggestionGenerating {
 
     func resetCachedGenerationContext() async { await engine.resetCachedGenerationContext() }
     func prewarm(for request: SuggestionRequest) async { await engine.prewarm(for: request) }
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        await engine.continueSuggestion(continuation, maxTokens: maxTokens)
+    }
 }
 
 private struct TypingExperienceReport: Encodable {

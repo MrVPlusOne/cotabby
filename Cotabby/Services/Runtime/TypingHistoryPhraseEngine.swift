@@ -68,3 +68,10 @@ final class TypingHistoryPhraseEngine: SuggestionGenerating {
         await base.prewarm(for: request)
     }
 }
+
+extension TypingHistoryPhraseEngine {
+    /// History phrases do not continue; model suggestions continue in the engine below.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        await base.continueSuggestion(continuation, maxTokens: maxTokens)
+    }
+}

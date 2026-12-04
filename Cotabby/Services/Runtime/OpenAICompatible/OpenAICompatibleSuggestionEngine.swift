@@ -199,3 +199,10 @@ final class OllamaPreloadWorkController {
         flightsByModel[modelName] = nil
     }
 }
+
+extension OpenAICompatibleSuggestionEngine {
+    /// An endpoint keeps no decode to continue.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        nil
+    }
+}

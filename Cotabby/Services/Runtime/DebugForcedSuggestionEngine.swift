@@ -75,3 +75,10 @@ final class DebugForcedSuggestionEngine: SuggestionGenerating {
         await wrapped.prewarm(for: request)
     }
 }
+
+extension DebugForcedSuggestionEngine {
+    /// Forced answers carry no continuation; real ones continue in the wrapped engine.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        await wrapped.continueSuggestion(continuation, maxTokens: maxTokens)
+    }
+}
