@@ -331,6 +331,7 @@ final class SuggestionCoordinator: ObservableObject {
         overlayController.onStateChange = { [weak self] state in
             guard let self else { return }
             self.overlayState = state
+            GhostTrace.record(state)
             // Only sit in the synchronous keystroke critical path while a suggestion is actually
             // visible. With the overlay hidden, Cotabby observes via a listen-only tap that does
             // not gate event delivery to other apps (issue #328).

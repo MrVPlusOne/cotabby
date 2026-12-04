@@ -379,6 +379,13 @@ xcodebuild -project Cotabby.xcodeproj -scheme "Cotabby Dev" -configuration Relea
   -destination 'platform=macOS' build -derivedDataPath build/DerivedData
 ```
 
+Changes to what the ghost shows while typing (window length, streaming, refills, Tab, type-through)
+pass the end-to-end check before anyone is asked to try them: `scripts/e2e/run_ghost_e2e.sh` types a
+scenario into its own window with real keystrokes against the installed Cotabby Dev and its real
+model, reads back every presented ghost (`GhostTrace`), and fails on missing or one-word ghosts,
+words that change once shown, Tabs that insert something other than what was shown, and missing
+refills. It takes the keyboard for about two minutes, so tell whoever uses the Mac first.
+
 Ghost placement changes are verified against the pixels the user sees, not against log counts: type
 a fragment at the end of a field, capture the ghost, accept it, capture the host's own rendering of the
 same words, and compare the two, the ghost's dx/dy in points per line. A placement fix is done when

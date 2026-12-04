@@ -1,0 +1,224 @@
+import AppKit
+import ApplicationServices
+
+/// File overview:
+/// The keyboard driver of Cotabby's ghost end-to-end test, run by `scripts/e2e/run_ghost_e2e.sh`.
+///
+/// The scenario and its checks live in `CotabbyTests/Evals/GhostTypingScenario.swift`, shared with
+/// the in-process test; the script compiles both files into a small app. This app opens its own
+/// window with a plain text view and types into it with real keystrokes posted to the system, so
+/// Cotabby sees them exactly as it sees a person typing: through its event taps, the Accessibility
+/// tree, its real model and its real ghost window. Cotabby writes every presented ghost to a trace
+/// file (`GhostTrace`, enabled by `COTABBY_GHOST_TRACE`), and the app reads it back.
+///
+/// Posting keystrokes needs the Accessibility permission for this app. Every keystroke first checks
+/// that this window still has the keyboard focus, so a click elsewhere stops the run instead of
+/// typing into another app.
+@main
+@MainActor
+enum GhostE2EApp {
+    private static var driver: GhostE2EDriver?
+
+    static func main() {
+        let environment = ProcessInfo.processInfo.environment
+        guard let tracePath = environment["GHOST_E2E_TRACE"], let reportPath = environment["GHOST_E2E_REPORT"] else {
+            FileHandle.standardError.write(Data("Set GHOST_E2E_TRACE and GHOST_E2E_REPORT\n".utf8))
+            exit(2)
+        }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        let driver = GhostE2EDriver(
+            tracePath: tracePath,
+            reportPath: reportPath,
+            phraseLimit: environment["GHOST_E2E_PHRASES"].flatMap(Int.init)
+        )
+        self.driver = driver
+        app.delegate = driver
+        app.run()
+    }
+}
+
+enum GhostE2EError: Error, CustomStringConvertible {
+    case setup(String)
+    case focusLost
+
+    var description: String {
+        switch self {
+        case .setup(let message): message
+        case .focusLost: "The test window lost the keyboard focus; stopped typing."
+        }
+    }
+}
+
+@MainActor
+final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface {
+    private let tracePath: String
+    private let reportPath: String
+    private let phraseLimit: Int?
+    private var trace: FileHandle?
+    private var pendingTrace = Data()
+    private var window: NSWindow!
+    private var textView: NSTextView!
+    private var previousApp: NSRunningApplication?
+
+    private(set) var presentations: [GhostPresentation] = []
+
+    init(tracePath: String, reportPath: String, phraseLimit: Int?) {
+        self.tracePath = tracePath
+        self.reportPath = reportPath
+        self.phraseLimit = phraseLimit
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Posting keystrokes to other processes' event taps needs the Accessibility permission. The
+        // request shows the system prompt the first time; the run cannot continue until it is granted.
+        guard CGPreflightPostEventAccess() else {
+            CGRequestPostEventAccess()
+            var report = GhostTypingReport()
+            report.aborted = "Cotabby E2E needs the Accessibility permission (System Settings > Privacy & Security > Accessibility)."
+            finish(report)
+            return
+        }
+        previousApp = NSWorkspace.shared.frontmostApplication
+        makeWindow()
+        Task { await run() }
+    }
+
+    private func run() async {
+        var report: GhostTypingReport
+        do {
+            try openTrace()
+            try await waitForFocus()
+            report = await GhostTypingScenario(surface: self, phraseLimit: phraseLimit).run()
+        } catch {
+            report = GhostTypingReport()
+            report.aborted = "\(error)"
+        }
+        finish(report)
+    }
+
+    private func makeWindow() {
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 720, height: 420),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Cotabby E2E (typing test, do not click)"
+        let scroll = NSScrollView(frame: window.contentView!.bounds)
+        scroll.autoresizingMask = [.width, .height]
+        scroll.hasVerticalScroller = true
+        textView = NSTextView(frame: scroll.bounds)
+        textView.autoresizingMask = [.width]
+        textView.font = .systemFont(ofSize: 16)
+        textView.textContainerInset = NSSize(width: 12, height: 12)
+        // A person's field does not rewrite what they type; AppKit's helpers would (smart quotes,
+        // corrections, its own inline predictions), and the typed text must match the ghost exactly.
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.inlinePredictionType = .no
+        textView.string = GhostTypingScenario.prefill
+        scroll.documentView = textView
+        window.contentView = scroll
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(textView)
+        // Keystrokes carry US key codes: a Chinese or other non-Roman input source would compose them
+        // instead of inserting them, so this field accepts Roman sources only, as password fields do.
+        textView.inputContext?.allowedInputSourceLocales = [NSAllRomanInputSourcesLocaleIdentifier]
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func waitForFocus() async throws {
+        for _ in 0..<50 where !(NSApp.isActive && window.isKeyWindow) {
+            NSApp.activate(ignoringOtherApps: true)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard NSApp.isActive, window.isKeyWindow else { throw GhostE2EError.focusLost }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+    }
+
+    private func finish(_ report: GhostTypingReport) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? encoder.encode(report) {
+            try? data.write(to: URL(fileURLWithPath: reportPath))
+        }
+        try? report.summary.write(toFile: reportPath + ".txt", atomically: true, encoding: .utf8)
+        previousApp?.activate()
+        NSApp.terminate(nil)
+    }
+
+    // MARK: GhostTypingSurface
+
+    var textBeforeCaret: String { textView.string }
+
+    /// Reads the lines Cotabby appended to the trace since the last call.
+    func refresh() {
+        guard let trace else { return }
+        pendingTrace.append(trace.readDataToEndOfFile())
+        while let newline = pendingTrace.firstIndex(of: 0x0A) {
+            let line = pendingTrace[pendingTrace.startIndex..<newline]
+            pendingTrace.removeSubrange(pendingTrace.startIndex...newline)
+            guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let time = object["t"] as? Double
+            else { continue }
+            presentations.append(GhostPresentation(time: time, text: object["text"] as? String))
+        }
+    }
+
+    func press(_ character: Character) async throws {
+        let key = usKeys[Character(character.lowercased())] ?? (0, false)
+        try await post(keyCode: key.code, text: String(character), shift: character.isUppercase || key.shift)
+    }
+
+    func pressTab() async throws {
+        try await post(keyCode: 48, text: "\t", shift: false)
+    }
+
+    /// Starts reading the trace from its current end: only this run's presentations count.
+    private func openTrace() throws {
+        if !FileManager.default.fileExists(atPath: tracePath) {
+            FileManager.default.createFile(atPath: tracePath, contents: nil)
+        }
+        guard let handle = FileHandle(forReadingAtPath: tracePath) else {
+            throw GhostE2EError.setup("cannot read the trace at \(tracePath)")
+        }
+        handle.seekToEndOfFile()
+        trace = handle
+    }
+
+    /// Posts one key down and up at the HID level, where Cotabby's session taps see it before the
+    /// focused app does, as with a real keyboard.
+    private func post(keyCode: CGKeyCode, text: String, shift: Bool) async throws {
+        guard NSApp.isActive, window.isKeyWindow, window.firstResponder === textView else { throw GhostE2EError.focusLost }
+        let source = CGEventSource(stateID: .hidSystemState)
+        let units = Array(text.utf16)
+        for isDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
+            if shift { event.flags.insert(.maskShift) }
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            event.post(tap: .cghidEventTap)
+            if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }
+        }
+    }
+}
+
+/// ANSI (US) virtual key codes for the characters the scenario and the model's text use; `shift`
+/// marks characters typed with Shift. Anything else is posted with key code 0 and its text, which
+/// text views insert from the text alone.
+private let usKeys: [Character: (code: CGKeyCode, shift: Bool)] = [
+    "a": (0, false), "s": (1, false), "d": (2, false), "f": (3, false), "h": (4, false), "g": (5, false),
+    "z": (6, false), "x": (7, false), "c": (8, false), "v": (9, false), "b": (11, false), "q": (12, false),
+    "w": (13, false), "e": (14, false), "r": (15, false), "y": (16, false), "t": (17, false), "1": (18, false),
+    "2": (19, false), "3": (20, false), "4": (21, false), "6": (22, false), "5": (23, false), "9": (25, false),
+    "7": (26, false), "-": (27, false), "8": (28, false), "0": (29, false), "o": (31, false), "u": (32, false),
+    "i": (34, false), "p": (35, false), "l": (37, false), "j": (38, false), "'": (39, false), "k": (40, false),
+    ";": (41, false), ",": (43, false), "/": (44, false), "n": (45, false), "m": (46, false), ".": (47, false),
+    " ": (49, false), "?": (44, true), "!": (18, true), ":": (41, true), "\"": (39, true), "(": (25, true),
+    ")": (29, true)
+]
