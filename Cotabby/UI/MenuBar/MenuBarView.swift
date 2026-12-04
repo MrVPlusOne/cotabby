@@ -35,6 +35,8 @@ struct MenuBarView: View {
     /// a change applies to the next one without a restart.
     @AppStorage(LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey)
     private var certaintyFloor = LlamaSuggestionEngine.defaultSequenceProbabilityFloor
+    @AppStorage(LlamaSuggestionEngine.certaintyCutoffEnabledKey)
+    private var certaintyCutoffEnabled = LlamaSuggestionEngine.resolvedCertaintyCutoffEnabled()
     @AppStorage(LlamaSuggestionEngine.recordsCompletionsKey)
     private var recordsCompletions = true
 
@@ -401,22 +403,33 @@ struct MenuBarView: View {
         )
     }
 
-    /// "Sure" is the certainty cutoff (Off at 0%): the ghost ends before the word that would make
-    /// what it shows, counted from the caret, less likely than this (see `SuggestionWindow`).
+    /// The certainty cutoff: the ghost ends before the word that would make what it shows, counted
+    /// from the caret, less likely than "Sure" (see `SuggestionWindow`). The slider shows only while
+    /// the cutoff is on.
     @ViewBuilder
     private var certaintyControls: some View {
-        MenuBarPickerRow(title: "Sure") {
-            HStack(spacing: 8) {
-                Slider(value: $certaintyFloor, in: 0...0.5, step: 0.05)
-                    .controlSize(.small)
-                Text(certaintyFloor < 0.025 ? "Off" : "\(Int((certaintyFloor * 100).rounded()))%")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, alignment: .trailing)
+        Toggle("Certainty cutoff", isOn: $certaintyCutoffEnabled)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .help("Show fewer words when the model is unsure of them. Off: always show the whole length.")
+            .onChange(of: certaintyCutoffEnabled) { _, enabled in
+                // A floor of zero meant off before the switch existed; start again from the default.
+                if enabled, certaintyFloor < 0.05 { certaintyFloor = LlamaSuggestionEngine.defaultSequenceProbabilityFloor }
             }
+        if certaintyCutoffEnabled {
+            MenuBarPickerRow(title: "Sure") {
+                HStack(spacing: 8) {
+                    Slider(value: $certaintyFloor, in: 0.05...0.5, step: 0.05)
+                        .controlSize(.small)
+                    Text("\(Int((certaintyFloor * 100).rounded()))%")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, alignment: .trailing)
+                }
+            }
+            .help("Show only the words the model is at least this sure of, always at least one. Higher: shorter "
+                + "and more often right.")
         }
-        .help("Show only the words the model is at least this sure of, always at least one. Higher: shorter "
-            + "and more often right.")
         HStack {
             Toggle("Record completions", isOn: $recordsCompletions)
                 .toggleStyle(.switch)

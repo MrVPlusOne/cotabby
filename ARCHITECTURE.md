@@ -143,11 +143,12 @@ and cohesive mutable sub-state to smaller boundaries:
 - [SuggestionRequestFactory.swift](Cotabby/Support/Suggestion/Request/SuggestionRequestFactory.swift): pure bounded
   request construction and the selected backend's developer-debug prompt payload. Nothing is generated
   with the caret inside a token ([CaretTokenPosition.swift](Cotabby/Support/Suggestion/Request/CaretTokenPosition.swift)).
-  The length setting is a token limit: one generation decodes about twice it, and the ghost shows
-  the whole words that fit within it from the caret, cut earlier by the optional certainty cutoff
-  ([SuggestionWindow.swift](Cotabby/Support/Suggestion/Session/SuggestionWindow.swift)). Accepting a
-  word reveals the next decoded ones without changing any already shown, and an open buffer is
-  refilled in the background before accepts run it dry (`refillIfRunningLow`).
+  The length setting is a token limit: one generation decodes it plus a three-token lookahead,
+  and the ghost shows the whole words that fit within it from the caret, cut earlier by the
+  optional certainty cutoff ([SuggestionWindow.swift](Cotabby/Support/Suggestion/Session/SuggestionWindow.swift)).
+  Accepting a word reveals the next decoded ones without changing any already shown, and once
+  accepts use up the lookahead the buffer is extended by a request from the real caret whose
+  answer must continue it (`refillIfRunningLow`).
 - [SuggestionWorkController.swift](Cotabby/Services/Suggestion/State/SuggestionWorkController.swift):
   debounce/generation tasks and monotonically increasing work IDs.
 - [SuggestionInteractionState.swift](Cotabby/Services/Suggestion/State/SuggestionInteractionState.swift):

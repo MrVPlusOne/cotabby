@@ -311,22 +311,26 @@ extension SuggestionCoordinator {
         )
     }
 
-    /// Decodes the text that follows an open buffer before accepts run it dry, and appends it to
-    /// the session, so the ghost keeps its length as words are accepted or typed through. The
-    /// prompt is the field's text once the whole buffer is typed, with the same screen text, so the
-    /// appended words continue the buffer exactly and the prompt cache still holds most of it.
-    /// Appending never changes a word already shown (`ActiveSuggestionSession.extendingPrediction`);
-    /// only typing that leaves the suggestion retires it, and with it this refill.
+    /// Extends an open buffer once accepts or type-through leave less than
+    /// `SuggestionLength.lookaheadTokens` ready past the shown words, so the ghost keeps its length
+    /// while the user takes words. The request is the one a fresh suggestion would make at the real
+    /// caret (the field once the accepted and typed text is in), with the same screen text: that
+    /// keeps the prompt cache's checkpoint on text that is really there. Prompting with the whole
+    /// unconsumed buffer moved the checkpoint past the caret, and typing anything else afterwards
+    /// then reread the whole prompt (seen in the round-10 log: 1,154 tokens, 531 ms). Its answer must
+    /// begin with the buffer still ahead of that caret; only the rest is appended, so no shown word
+    /// changes (`ActiveSuggestionSession.extendingPrediction`). A different answer is dropped.
     ///
     /// Deliberately outside `workController`: this generation must not become "the current work",
     /// or it would retire the in-flight cycle and its own result would be judged as a new
     /// suggestion. `clearSuggestion` cancels it, which frees the engine for the next request.
     func refillIfRunningLow(_ session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
-        guard refillTask == nil, session.isOpen, let length = session.length, case .continuation = session.kind,
-              session.tokensBeyondVisibleText < length.tokenLimit,
+        guard refillTask == nil, session.isOpen, session.length != nil, case .continuation = session.kind,
+              session.tokensBeyondVisibleText < SuggestionLength.lookaheadTokens,
               !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
+        let typed = String(session.fullText.prefix(session.consumedCharacterCount))
         let optimistic = SpeculativeAcceptanceContext.optimisticSnapshot(
-            after: rawContext, precedingText: session.precedingTextOnceTypedThrough
+            after: rawContext, precedingText: session.baseContext.precedingText + typed
         )
         let context = interactionState.materializeContext(from: optimistic)
         let request = buildRequest(for: context, visualContextSummary: screenExcerpt(for: context)).request
@@ -344,19 +348,28 @@ extension SuggestionCoordinator {
         let text = GhostSpaceBoundary.liveAdjusted(
             result.text, precedingText: precedingText, requestPrecedingText: result.spacingIsExact ? precedingText : nil
         )
+        let pending = String(session.fullText.dropFirst(session.consumedCharacterCount))
+        guard text.hasPrefix(pending) else {
+            CotabbyLogger.suggestion.debug(
+                "Dropped a refill that did not continue the suggestion",
+                metadata: ["stage": .string("refill-mismatch"), "request_id": .string(request.requestID)]
+            )
+            return
+        }
+        let added = String(text.dropFirst(pending.count))
         let shownBefore = interactionState.activeSession?.remainingText
-        // An empty refill means the model ends here: close the buffer so its last word shows and no
-        // further refill is asked for.
+        // A refill that ends where the buffer does means the model stops there: close the buffer so
+        // its last word shows.
         guard let extended = interactionState.appendRefill(
-            text, tokens: SuggestionToken.spans(for: text, from: result.tokens),
-            isOpen: result.reachedTokenLimit && !text.isEmpty, to: session
+            added, tokens: SuggestionToken.spans(for: added, from: result.tokens),
+            isOpen: result.reachedTokenLimit, to: session
         ) else { return }
         CotabbyLogger.suggestion.debug(
             "Refilled the suggestion buffer",
             metadata: [
                 "stage": .string("refill"),
                 "request_id": .string(request.requestID),
-                "appended": .string(String(text.prefix(40))),
+                "appended": .string(String(added.prefix(40))),
                 "open": .stringConvertible(extended.isOpen)
             ]
         )
@@ -364,7 +377,7 @@ extension SuggestionCoordinator {
             state = .ready
             reconcileActiveSession(with: focusModel.snapshot)
         }
-        if let rawContext = focusModel.snapshot.context {
+        if !added.isEmpty, let rawContext = focusModel.snapshot.context {
             refillIfRunningLow(extended, rawContext: rawContext)
         }
     }
@@ -388,11 +401,14 @@ extension SuggestionCoordinator {
         if case .hidden = overlayController.state, let live = focusModel.snapshot.context {
             statusIndicator?.show(.thinking, in: live)
         }
-        // Partials come with animated streaming, or with on-device lookahead, which uses them to know
-        // whether a newly typed character still agrees with the request being decoded. Either way
-        // the first word shows as soon as it is complete, while the words after it are still being
-        // decoded (see `applyStreamedPartial`); the final result then shows the whole window.
+        // The local model's first word shows as soon as it is complete, while the words after it are
+        // still being decoded (see `applyStreamedPartial`); the final result then shows the whole
+        // window. That holds for every local request, including the speculative ones most typing
+        // starts, which keep no typing candidate. On-device lookahead also uses partials to know
+        // whether a newly typed character still agrees with the request being decoded. Endpoint
+        // requests stream only when animated streaming asks for it.
         let collectsPartials = settingsSnapshot.streamSuggestionsWhileGenerating || typingPrediction != nil
+            || settingsSnapshot.selectedEngine == .llamaOpenSource
         workController.replaceGenerationWork(for: workID) { [weak self] in
             guard let self else {
                 return

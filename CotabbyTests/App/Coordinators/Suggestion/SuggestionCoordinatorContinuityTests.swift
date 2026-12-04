@@ -90,7 +90,8 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
 
         rig.coordinator.schedulePrediction()
         await waitUntil { gate.isWaiting && rig.overlayController.shownTexts == ["world"] }
-        XCTAssertEqual(rig.engine.requests.first?.maxPredictionTokens, SuggestionLength(tokenLimit: 1).decodeTokens)
+        // One token shown plus the lookahead, raised to the configuration's floor of five.
+        XCTAssertEqual(rig.engine.requests.first?.maxPredictionTokens, 5)
 
         gate.resume(text: "world again tomorrow")
         await waitUntil { rig.interactionState.activeSession?.fullText == "world again tomorrow" }
@@ -123,19 +124,19 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again")
     }
 
-    /// A suggestion that ran to its decode budget is refilled in the background once accepts leave
-    /// fewer tokens ready than the limit. The refill continues the buffer, so the words on screen
-    /// stay exactly as they were, and its half-finished last word becomes showable.
+    /// A suggestion that ran to its decode budget is refilled in the background once an accept
+    /// leaves less than the lookahead ready. The refill asks from the real caret, and only what its
+    /// answer adds past the buffer is appended, so the words on screen stay exactly as they were
+    /// and the half-finished last word becomes showable.
     func testAcceptRefillsAnOpenBufferWithoutChangingTheShownWords() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 3, debounceMilliseconds: 1)
         ))
         rig.engine.resultProvider = { request in
-            let isRefill = request.prefixText.hasSuffix("friend")
-            var result = SuggestionResult(generation: request.generation,
-                                          rawText: isRefill ? " and more" : "there my good friend",
-                                          text: isRefill ? " and more" : "there my good friend", latency: 0.01)
+            let isRefill = request.prefixText == "Hello there"
+            let text = isRefill ? " my good friend and more" : "there my good friend"
+            var result = SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01)
             result.reachedTokenLimit = !isRefill
             return result
         }
@@ -149,7 +150,7 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
 
         await waitUntil { rig.interactionState.activeSession?.fullText == "there my good friend and more" }
         XCTAssertEqual(rig.engine.requests.count, 2)
-        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Hello there my good friend")
+        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Hello there")
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
         XCTAssertEqual(rig.interactionState.activeSession?.isOpen, false)
     }

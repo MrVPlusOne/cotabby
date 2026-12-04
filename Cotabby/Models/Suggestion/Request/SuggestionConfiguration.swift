@@ -24,9 +24,15 @@ struct SuggestionLength: Equatable, Hashable, Sendable {
         self.certaintyFloor = certaintyFloor.isFinite ? min(max(certaintyFloor, 0), 0.95) : 0
     }
 
-    /// Tokens one generation decodes: what may be shown and about as many again, so the next words
-    /// are ready when accepts make room for them.
-    var decodeTokens: Int { tokenLimit + max(tokenLimit, 4) }
+    /// Tokens decoded past what may be shown: enough to finish a word the limit cuts off and to have
+    /// about one more word ready when a Tab slides the window. Most suggestions get no Tab at all
+    /// (71% in the round-10 log), so more is decoded only once accepts show the user is taking
+    /// words (`SuggestionCoordinator.refillIfRunningLow`), from the real caret so the prompt cache
+    /// stays on typed text.
+    static let lookaheadTokens = 3
+
+    /// Tokens one generation decodes.
+    var decodeTokens: Int { tokenLimit + Self.lookaheadTokens }
 
     /// The length cue for instruction-following backends, in words (about four tokens per three).
     var promptInstruction: String {

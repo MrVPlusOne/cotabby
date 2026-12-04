@@ -40,9 +40,11 @@ final class LlamaSuggestionEngine {
     /// make what it shows, counted from the caret, less than this likely; the first word always
     /// shows. As a decode stop on the phrase benchmark (Qwen3.5 4B, 140 English sentences with
     /// screen text) the same floor cut ghosts from 5.5 to 1.7 words and raised the share that is
-    /// right in full from 9% to 42%. Zero (the menu's Off) shows the whole token limit.
+    /// right in full from 9% to 42%. With the cutoff off the ghost shows the whole token limit.
     static let defaultSequenceProbabilityFloor = 0.2
     static let sequenceProbabilityFloorOverrideKey = "cotabbySequenceProbabilityFloor"
+    /// The menu's "Certainty cutoff" switch; the floor keeps its value while the cutoff is off.
+    static let certaintyCutoffEnabledKey = "cotabbyCertaintyCutoffEnabled"
 
     /// The completion log (menu: "Record completions", on by default) needs each generation's
     /// token trace; the per-token probabilities it reads cost two vocabulary passes per token.
@@ -52,13 +54,21 @@ final class LlamaSuggestionEngine {
         defaults.object(forKey: recordsCompletionsKey) as? Bool ?? true
     }
 
+    /// Whether the certainty cutoff is on. Before the switch existed a floor of zero meant off, so
+    /// an install that never set the switch keeps that meaning.
+    static func resolvedCertaintyCutoffEnabled(_ defaults: UserDefaults = .standard) -> Bool {
+        if let enabled = defaults.object(forKey: certaintyCutoffEnabledKey) as? Bool { return enabled }
+        guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else { return true }
+        return defaults.double(forKey: sequenceProbabilityFloorOverrideKey) > 0
+    }
+
+    /// The floor in force: zero while the cutoff is off, else the saved floor (the default when none
+    /// above zero is saved).
     static func resolvedSequenceProbabilityFloor(_ defaults: UserDefaults = .standard) -> Double {
-        guard defaults.object(forKey: sequenceProbabilityFloorOverrideKey) != nil else {
-            return defaultSequenceProbabilityFloor
-        }
-        // A probability: a stray percentage (20 for 0.2) would otherwise stop every suggestion.
+        guard resolvedCertaintyCutoffEnabled(defaults) else { return 0 }
+        // A probability: a stray percentage (20 for 0.2) would otherwise hide every word but one.
         let floor = defaults.double(forKey: sequenceProbabilityFloorOverrideKey)
-        return floor.isFinite ? min(max(floor, 0), 0.95) : defaultSequenceProbabilityFloor
+        return floor.isFinite && floor > 0 ? min(floor, 0.95) : defaultSequenceProbabilityFloor
     }
 
     static func resolvedConfidenceFloor(_ defaults: UserDefaults = .standard) -> Double {

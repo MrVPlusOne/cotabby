@@ -249,7 +249,7 @@ enum SuggestionRequestFactory {
 
     /// The prompt's token budget for one request. The configured budget holds back
     /// `llamaPromptOutputCeilingTokens` of the context window for output, but a request can ask for
-    /// more: a 32-token length decodes 64, and multi-line doubles budgets up to 120. `LlamaRuntimeCore` reserves
+    /// more: multi-line doubles budgets up to 120. `LlamaRuntimeCore` reserves
     /// the whole decode before admitting the prompt, so an overflowing prompt loses its oldest raw
     /// tokens there: the preface is cut mid-section and the request forfeits KV prefix reuse.
     /// Taking the excess out of the budget here lets the renderer trim by section priority instead.

@@ -27,10 +27,10 @@ final class PhrasePredictionEvalTests: XCTestCase {
         var replayArgumentDomain = previousArgumentDomain
         replayArgumentDomain[LlamaSuggestionEngine.confidenceFloorOverrideKey] = NSNumber(value: LlamaSuggestionEngine.defaultConfidenceFloor)
         replayArgumentDomain[LlamaSuggestionEngine.argmaxStopDisabledKey] = false
-        replayArgumentDomain[LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey] = NSNumber(
-            value: Double(environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] ?? "")
-                ?? LlamaSuggestionEngine.defaultSequenceProbabilityFloor
-        )
+        let floor = Double(environment["COTABBY_PHRASE_SEQUENCE_PROBABILITY_FLOOR"] ?? "")
+            ?? LlamaSuggestionEngine.defaultSequenceProbabilityFloor
+        replayArgumentDomain[LlamaSuggestionEngine.sequenceProbabilityFloorOverrideKey] = NSNumber(value: floor)
+        replayArgumentDomain[LlamaSuggestionEngine.certaintyCutoffEnabledKey] = floor > 0
         defaults.setVolatileDomain(replayArgumentDomain, forName: UserDefaults.argumentDomain)
         defer { defaults.setVolatileDomain(previousArgumentDomain, forName: UserDefaults.argumentDomain) }
         let corpusURL = try options.corpusURL ?? XCTUnwrap(Bundle(for: Self.self).url(forResource: "phrase-prediction-1337", withExtension: "json"))

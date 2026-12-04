@@ -259,8 +259,8 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         )
 
         XCTAssertEqual(result.request.completionLengthInstruction, "Return only the next 19 words or fewer.")
-        // What may be shown and as much again (`SuggestionLength.decodeTokens`).
-        XCTAssertEqual(result.request.maxPredictionTokens, 52)
+        // What may be shown plus the lookahead (`SuggestionLength.decodeTokens`).
+        XCTAssertEqual(result.request.maxPredictionTokens, 29)
         XCTAssertEqual(result.promptPreview, result.request.prompt)
     }
 
@@ -424,10 +424,10 @@ final class SuggestionRequestFactoryTests: XCTestCase {
             let expectedMultiLine: Int
         }
         let cases = [
-            Case(name: "default length", expectedSingleLine: 32, expectedMultiLine: 64),
-            Case(name: "the language does not change it", languages: ["Russian"], expectedSingleLine: 32, expectedMultiLine: 64),
-            Case(name: "a long length", tokenLimit: 26, expectedSingleLine: 52, expectedMultiLine: 104),
-            Case(name: "multi-line doubling is capped at 120", tokenLimit: 32, expectedSingleLine: 64, expectedMultiLine: 120),
+            Case(name: "default length", expectedSingleLine: 19, expectedMultiLine: 38),
+            Case(name: "the language does not change it", languages: ["Russian"], expectedSingleLine: 19, expectedMultiLine: 38),
+            Case(name: "a long length", tokenLimit: 32, expectedSingleLine: 35, expectedMultiLine: 70),
+            Case(name: "multi-line doubling is capped at 120", floor: 70, expectedSingleLine: 70, expectedMultiLine: 120),
             Case(name: "configuration floor wins over a short length", floor: 30, tokenLimit: 3,
                  expectedSingleLine: 30, expectedMultiLine: 60)
         ]
@@ -476,10 +476,9 @@ final class SuggestionRequestFactoryTests: XCTestCase {
         let context = CotabbyTestFixtures.focusedInputContext(precedingText: String(repeating: "a.", count: 7_000))
         let contextWindow = Int(LlamaRuntimeConfiguration.default.contextWindowTokens)
         let cases: [(tokenLimit: Int, isMultiLineEnabled: Bool, outputTokens: Int)] = [
-            (12, false, 24),
-            (26, false, 52),
-            (26, true, 104),
-            (32, true, 120)
+            (12, false, 15),
+            (32, false, 35),
+            (32, true, 70)
         ]
 
         for testCase in cases {

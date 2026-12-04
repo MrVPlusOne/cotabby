@@ -14,12 +14,12 @@ final class SuggestionConfigurationTests: XCTestCase {
         XCTAssertEqual(SuggestionLength(tokenLimit: 6, certaintyFloor: .nan).certaintyFloor, 0)
     }
 
-    /// One generation decodes what may be shown and about as much again, at least four tokens
-    /// more, so accepts reveal words that are already decoded.
-    func test_suggestionLength_decodesAheadOfWhatItShows() {
-        XCTAssertEqual(SuggestionLength(tokenLimit: 1).decodeTokens, 5)
-        XCTAssertEqual(SuggestionLength(tokenLimit: 6).decodeTokens, 12)
-        XCTAssertEqual(SuggestionLength(tokenLimit: 16).decodeTokens, 32)
+    /// One generation decodes what may be shown plus a small lookahead, enough to finish a cut-off
+    /// word and have about one more ready for a Tab; refills decode more once words are accepted.
+    func test_suggestionLength_decodesASmallLookaheadPastWhatItShows() {
+        XCTAssertEqual(SuggestionLength(tokenLimit: 1).decodeTokens, 4)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 6).decodeTokens, 9)
+        XCTAssertEqual(SuggestionLength(tokenLimit: 32).decodeTokens, 35)
     }
 
     func test_suggestionLength_promptInstructionAndLabel() {
