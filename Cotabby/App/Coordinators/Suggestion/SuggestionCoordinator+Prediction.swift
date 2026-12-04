@@ -375,13 +375,16 @@ extension SuggestionCoordinator {
         refillTask?.cancel()
         refillTask = nil
         refillSource = nil
+        streamedSessionWorkID = nil
     }
 
     /// Runs the engine generation for `request` as the replaceable work for `workID`, applying the
     /// result (or failure) only while it is still the current work.
     private func dispatchGeneration(request: SuggestionRequest, workID: UInt64) {
-        // Kept until its result settles in `apply`; a few in flight at most.
-        settledRequests[request.generation] = request
+        // Kept until its result settles in `apply`; a few in flight at most. Keyed by work, not
+        // generation: a result rebased over matching typing carries the live generation, and
+        // keying by generation left every such suggestion out of the completion log.
+        settledRequests[workID] = request
         if settledRequests.count > 8, let oldest = settledRequests.keys.min() { settledRequests[oldest] = nil }
         // A new generation starts a new stream. The state value deliberately preserves an already
         // scheduled drain callback while dropping the old request's partial and rendered text.
@@ -439,7 +442,7 @@ extension SuggestionCoordinator {
     /// result was set aside because the user selected text, dismissed it, or it echoed an accept.
     private func noteSettledResult(_ result: SuggestionResult, workID: UInt64) {
         guard workController.isCurrent(workID), state != .generating,
-              let request = settledRequests.removeValue(forKey: result.generation) else { return }
+              let request = settledRequests.removeValue(forKey: workID) else { return }
         let producedNothing = result.text.isEmpty || result.suppressionReason != nil
         if state == .idle, producedNothing, let live = focusModel.snapshot.context {
             statusIndicator?.show(.noSuggestion, in: live)
@@ -601,6 +604,9 @@ extension SuggestionCoordinator {
         guard suggestionStreamingState.canRender(visible) || growsBuffer else { return }
         let session = startCompletionSession(prediction: spacedText, visibleText: text, context: liveContext,
             latency: partial.latency, isFinal: false, wordEndingOnly: wordOnly)
+        // A typing candidate rebases its own stream over matching keys; only a stream without one
+        // needs its first word kept alive (`extendStreamedSession`).
+        streamedSessionWorkID = typingPrediction == nil ? workID : nil
         if growsBuffer { return }
         suggestionStreamingState.recordRendered(session.remainingText)
         presentSessionOverlay(session, context: liveContext)
@@ -899,17 +905,13 @@ extension SuggestionCoordinator {
         guard workController.isCurrent(workID) else { return }
         let snapshot = focusModel.snapshot
 
-        if let disabledReason = currentDisabledReason(focusSnapshot: snapshot) {
-            disablePredictions(reason: disabledReason)
-            return
-        }
-
-        guard let rawContext = snapshot.context else {
-            disablePredictions(reason: snapshot.capability.summary)
+        guard currentDisabledReason(focusSnapshot: snapshot) == nil, let rawContext = snapshot.context else {
+            disablePredictions(reason: currentDisabledReason(focusSnapshot: snapshot) ?? snapshot.capability.summary)
             return
         }
 
         let liveContext = interactionState.materializeContext(from: rawContext)
+        if extendStreamedSession(with: result, workID: workID, liveContext: liveContext) { return }
 
         // Consume the tail recorded by a final-chunk accept. It gets exactly one shot to be
         // recognized as a stale echo on the regeneration scheduled right after acceptance.
@@ -997,6 +999,47 @@ extension SuggestionCoordinator {
         }
 
         presentFreshResult(result, workID: workID, liveContext: liveContext, rawContext: rawContext)
+    }
+
+    /// The final result of a stream whose first word the user has been typing through: the text
+    /// moved on since the request, but only by the suggestion's own letters, so the result is not
+    /// stale. Extend the shown session in place (same anchor, typed position kept) to the full
+    /// window, so nothing shown changes and the prompt stays the one the suggestion came from. A
+    /// final that does not extend it (it ends where the stream had got to, or fails the seam
+    /// checks) leaves the session as it is; it never restarts what the user already took. False
+    /// when this result is not that case, and `apply` goes on as usual.
+    private func extendStreamedSession(with result: SuggestionResult, workID: UInt64, liveContext: FocusedInputContext) -> Bool {
+        guard streamedSessionWorkID == workID, let session = interactionState.activeSession,
+              session.consumedCharacterCount > 0 else { return false }
+        streamedSessionWorkID = nil
+        let fullText = GhostSpaceBoundary.liveAdjusted(
+            result.text, precedingText: session.baseContext.precedingText,
+            requestPrecedingText: result.spacingIsExact ? latestRequestPrecedingText : nil
+        )
+        // The seam checks a fresh result gets, on the whole text from the session's anchor: they
+        // decide whether the first offer is held to a word ending, as for any final result.
+        guard fullText.count > session.fullText.count, fullText.hasPrefix(session.fullText),
+              case let .show(visible, wordOnly) = completionPresentation(text: fullText, context: session.baseContext, isFinal: true)
+        else { return true }
+        let isOpen = result.reachedTokenLimit
+        let extended = ActiveSuggestionSession(
+            baseContext: session.baseContext, fullText: fullText,
+            initialVisibleCharacterCount: wordOnly || visible != fullText ? visible.count : nil, length: suggestionLength,
+            tokens: SuggestionToken.spans(for: fullText, from: result.tokens), isOpen: isOpen,
+            consumedCharacterCount: session.consumedCharacterCount, latency: result.latency, kind: session.kind
+        )
+        guard interactionState.replaceExtending(session, with: extended) else { return false }
+        if isOpen, let continuation = result.continuation { refillSource = (fullText, continuation) }
+        latestGenerationNumber = liveContext.generation
+        state = .ready
+        reconcileActiveSession(with: focusModel.snapshot)
+        logStage(
+            "stream-extended", workID: workID, generation: result.generation,
+            message: "Extended the typed-through first word with the stream's final result.",
+            rawOutput: result.rawText, normalizedOutput: extended.remainingText
+        )
+        refillIfRunningLow(extended)
+        return true
     }
 
     /// Only a result that passed the focus, selection, and acceptance-echo guards reaches here.
@@ -1180,6 +1223,10 @@ extension SuggestionCoordinator {
         case let .invalid(reason):
             logReconciliationMismatch(session: activeSession, rawContext: rawContext, reason: reason)
             invalidateActiveSuggestion(reason: reason)
+            // The field changed without a keystroke of ours to answer it (keystrokes invalidate on
+            // their own path and ask again there), so ask for the new text now: a pause right
+            // after must not leave the field without a suggestion.
+            schedulePrediction()
         }
     }
 

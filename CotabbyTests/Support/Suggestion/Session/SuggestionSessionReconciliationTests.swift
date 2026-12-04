@@ -595,6 +595,27 @@ final class SuggestionSessionReconciliationTests: XCTestCase {
         XCTAssertEqual(session.consumedCharacterCount, 3)
     }
 
+    /// Chromium publishes fast-typed text before moving its caret past it (Takode's composer, Dec
+    /// 4): the field reads "Hello wo|r" after "wor" was typed through "world". That is the same
+    /// text with a lagging caret, not changed text after the caret, so the suggestion stays; any
+    /// other text after the caret still invalidates.
+    func test_caretBehindTypedSuggestionTextKeepsTheSession() {
+        let session = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(precedingText: "Hello "),
+            fullText: "world again", consumedCharacterCount: 3, latency: 0.1
+        )
+        let lagging = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello wo", trailingText: "r")
+        guard case let .valid(kept, advancement, _) = SuggestionSessionReconciler.reconcile(
+            session: session, with: lagging, lag: .settled
+        ) else { return XCTFail("A lagging caret over typed suggestion text must keep the session") }
+        XCTAssertEqual(kept, session)
+        XCTAssertNil(advancement)
+
+        let edited = CotabbyTestFixtures.focusedInputContext(precedingText: "Hello wo", trailingText: "x")
+        assertInvalid(SuggestionSessionReconciler.reconcile(session: session, with: edited, lag: .settled),
+                      reason: "Overlay hidden because text after the caret changed (0 -> 1 chars).")
+    }
+
     func test_terminalScreen_changesOnTheCaretLineStillInvalidate() {
         let session = ActiveSuggestionSession(
             baseContext: terminalContext(above: "out", prompt: "❯ git check", below: "status"),

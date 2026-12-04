@@ -48,7 +48,7 @@ final class SuggestionCoordinator: ObservableObject {
     let overlayPresenter: SuggestionOverlayPresenter
     /// The model-status mark beside the field; nil where nothing draws it.
     let statusIndicator: (any SuggestionStatusIndicating)?
-    /// Requests by generation, until `apply` settles their result (status mark, completion log).
+    /// Requests by work ID, until `apply` settles their result (status mark, completion log).
     var settledRequests: [UInt64: SuggestionRequest] = [:]
     /// The completion log (`CompletionLogRecorder`); nil where nothing records.
     let completionLog: (any SuggestionCompletionLogging)?
@@ -134,6 +134,10 @@ final class SuggestionCoordinator: ObservableObject {
     /// Where the active suggestion's decode stopped, with the buffer it produced; a refill
     /// continues it only while the session's buffer is still exactly that text.
     var refillSource: (fullText: String, continuation: SuggestionContinuation)?
+    /// The work whose streamed first word is the active session, until its final result arrives.
+    /// Typing that matches that word keeps the work running, and the final result then extends
+    /// the session in place (`extendStreamedSession`) instead of being dropped as stale.
+    var streamedSessionWorkID: UInt64?
     /// Set when a full acceptance commits its final chunk; consumed by the next `apply`. Lets the
     /// coordinator drop a regeneration that only re-proposes the just-accepted tail before the host
     /// publishes the insert, the Chromium AX-publish race that otherwise loops accept/regenerate/

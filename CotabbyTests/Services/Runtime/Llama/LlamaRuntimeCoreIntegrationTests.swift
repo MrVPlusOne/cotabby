@@ -133,6 +133,30 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         }
     }
 
+    /// After a suggestion was continued in place and the user typed some of it, a different next
+    /// key must still reuse the cached prompt: the checkpoint stays where the suggestion's prompt
+    /// was read, and only the typed text after it is read again (Neon's check, Dec 4).
+    func testDivergingAfterAContinuedSuggestionReusesTheCachedPrompt() throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let prompt = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my"
+        var short = options
+        short = LlamaGenerationOptions(
+            maxPredictionTokens: 6, temperature: short.temperature, topK: short.topK, topP: short.topP,
+            minP: short.minP, repetitionPenalty: short.repetitionPenalty, seed: short.seed, stopAtArgmaxEOG: false
+        )
+        let first = try core.generate(prompt: prompt, options: short)
+        let continued = try XCTUnwrap(core.continueGeneration(XCTUnwrap(first.continuation), options: short))
+        for typedWords in [1, 3, 6] {
+            let typed = continued.text.split(separator: " ", omittingEmptySubsequences: false).prefix(typedWords + 1).joined(separator: " ")
+            _ = try core.generate(prompt: prompt + typed + " zebra", options: short)
+            XCTAssertGreaterThan(core.lastReusedPromptTokens, 0, "typed \(typedWords) words: \(core.lastRebuildReason ?? "")")
+            core.resetPromptCache()
+            let regenerated = try core.generate(prompt: prompt, options: short)
+            _ = try core.continueGeneration(XCTUnwrap(regenerated.continuation), options: short)
+        }
+    }
+
     /// Reuse is decided from the token prefix alone. An edited prompt must keep the shared prefix
     /// and produce exactly the fresh result. With a sliding-window model this is the case
     /// `swa_full` enables: the trim lands inside the window instead of rebuilding.

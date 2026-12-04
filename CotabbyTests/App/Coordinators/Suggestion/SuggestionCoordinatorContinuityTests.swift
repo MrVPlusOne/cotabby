@@ -190,6 +190,63 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         )
     }
 
+    /// Typing the first word a stream showed early keeps that stream running, with no typing
+    /// candidate collecting it (as for the speculative requests most keys start); its final result
+    /// then extends the shown session in place, typed letters kept, to the full window. Cancelling
+    /// it left that one word as the whole suggestion (Jiayi, Dec 4).
+    func testTypingThroughAStreamedFirstWordKeepsTheStreamAndExtendsTheSession() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false
+            )
+        ))
+        let gate = ResultGate()
+        defer { gate.resume(text: "world again today"); rig.coordinator.stop() }
+        rig.engine.partialTexts = ["world ag"]
+        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
+        for (index, letter) in ["w", "o"].enumerated() {
+            _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: letter))
+            rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello " + "wo".prefix(index + 1)))
+        }
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "rld")
+
+        gate.resume(text: "world again today")
+        await waitUntil { rig.interactionState.activeSession?.fullText == "world again today" }
+        XCTAssertEqual(rig.interactionState.activeSession?.consumedCharacterCount, 2)
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "rld again today")
+        XCTAssertEqual(rig.engine.requests.count, 1, "The stream's own answer is used; nothing is asked again")
+    }
+
+    /// A Tab on a stream's early first word, with more of the stream already buffered, keeps the
+    /// stream too; its final result extends the session after the accepted word.
+    func testTabOnAStreamedFirstWordKeepsTheStreamAndExtendsTheSession() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(
+                suggestionTokenLimit: 6, debounceMilliseconds: 1, predictAheadWhileTyping: false
+            )
+        ))
+        let gate = ResultGate()
+        defer { gate.resume(text: "world again today"); rig.coordinator.stop() }
+        rig.engine.partialTexts = ["world again to"]
+        rig.engine.resultProvider = { request in await gate.wait(for: request) }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { gate.isWaiting && rig.interactionState.activeSession?.remainingText == "world" }
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        XCTAssertEqual(rig.inserter.insertedChunks, ["world"])
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello world"))
+
+        gate.resume(text: "world again today")
+        await waitUntil { rig.interactionState.activeSession?.fullText == "world again today" }
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " again today")
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
     func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),

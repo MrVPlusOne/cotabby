@@ -224,6 +224,16 @@ enum SuggestionSessionReconciler {
 
     /// Keeps the session and the lag exactly as they were: the snapshot is older than the text
     /// the session already counts, so it proves nothing about either.
+    /// True when the live text around the caret is the anchor's text with the consumed part of the
+    /// suggestion in it, and only some of that consumed text sits after the caret.
+    static func isCaretBehindConsumedText(_ text: ComparedText, session: ActiveSuggestionSession) -> Bool {
+        let consumed = String(session.fullText.prefix(session.consumedCharacterCount))
+        let behind = text.liveTrailing.count - text.baseTrailing.count
+        guard behind > 0, behind <= consumed.count else { return false }
+        return spaceNormalized(text.livePreceding + text.liveTrailing)
+            == spaceNormalized(text.basePreceding + consumed + text.baseTrailing)
+    }
+
     private static func tolerateTransientPostInsertionLag(
         session: ActiveSuggestionSession,
         lag: HostPublicationLag
@@ -256,6 +266,15 @@ enum SuggestionSessionReconciler {
         // look changed even though the active suggestion tail is still valid.
         if isAwaitingInsertedTextSync,
            spaceNormalized(text.livePreceding).hasPrefix(spaceNormalized(text.basePreceding)) {
+            return tolerateTransientPostInsertionLag(session: session, lag: lag)
+        }
+
+        // Chromium can publish typed text before it moves its caret past it: in Takode's composer
+        // (Dec 4), two keys typed 1 ms apart through the suggestion left the caret a letter back,
+        // which read as changed text after the caret, dropped the suggestion, and left the field
+        // empty because the user then paused. Text that is exactly the anchor plus what was typed
+        // of the suggestion, split before its last letters, is that lag; the caret catches up.
+        if isCaretBehindConsumedText(text, session: session) {
             return tolerateTransientPostInsertionLag(session: session, lag: lag)
         }
 

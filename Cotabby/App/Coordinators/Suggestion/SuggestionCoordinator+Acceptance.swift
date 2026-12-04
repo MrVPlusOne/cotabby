@@ -217,10 +217,14 @@ extension SuggestionCoordinator {
         lastAcceptanceAt = ProcessInfo.processInfo.systemUptime
         focusModel.invalidateTransientCaretCaches()
 
-        if preparedContinuation == nil, sessionForAcceptance.advancing(by: acceptedChunk.count).isExhausted {
+        let willExhaust = sessionForAcceptance.advancing(by: acceptedChunk.count).isExhausted
+        if preparedContinuation == nil, willExhaust {
             prepareContinuation(after: sessionForAcceptance, rawContext: rawContext)
         }
-        cancelPredictionWork(preservingContinuation: true)
+        // A Tab on a stream's early first word that leaves more of it keeps that stream, whose final
+        // result then extends the session (`extendStreamedSession`), like typing the word does.
+        let keepsStream = !willExhaust && (streamedSessionWorkID.map { workController.isCurrent($0) } ?? false)
+        if !keepsStream { cancelPredictionWork(preservingContinuation: true) }
 
         switch interactionState.commitAcceptedChunk(acceptedChunk, session: sessionForAcceptance) {
         case .exhausted:
@@ -644,7 +648,10 @@ extension SuggestionCoordinator {
         }
 
         let keptTypingPrediction = retainTypingPrediction(typing: typedCharacters)
-        if !keptTypingPrediction { cancelPredictionWork(preservingContinuation: true) }
+        // Typing the shown first word of a stream keeps that stream: its final result extends this
+        // session (`extendStreamedSession`). Cancelling it left the one word as the whole suggestion.
+        let keepsStream = streamedSessionWorkID.map { workController.isCurrent($0) } ?? false
+        if !keptTypingPrediction, !keepsStream { cancelPredictionWork(preservingContinuation: true) }
 
         if advancedSession.isExhausted {
             if keptTypingPrediction {
@@ -652,6 +659,12 @@ extension SuggestionCoordinator {
                 // release Tab, and let a later validated partial reveal the next complete word.
                 interactionState.clearSuggestion()
                 hideOverlay(reason: "Overlay hidden while a matching prediction continues.")
+                state = .generating
+                return true
+            }
+            if keepsStream {
+                // The stream's final result continues this session; keep it for that.
+                hideOverlay(reason: "Overlay hidden while the stream behind the typed word finishes.")
                 state = .generating
                 return true
             }

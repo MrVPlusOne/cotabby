@@ -116,6 +116,18 @@ final class SuggestionInteractionState {
         return extendedSession
     }
 
+    /// Replaces the active session with `extended`, the same suggestion grown in place (same anchor
+    /// and typed position, a longer buffer), keeping the publication lag. False when the active
+    /// session is no longer `session` or `extended` would change any text already there.
+    func replaceExtending(_ session: ActiveSuggestionSession, with extended: ActiveSuggestionSession) -> Bool {
+        guard let activeSession, activeSession.baseContext == session.baseContext,
+              activeSession.fullText == session.fullText,
+              extended.baseContext == session.baseContext, extended.fullText.hasPrefix(session.fullText),
+              extended.consumedCharacterCount == activeSession.consumedCharacterCount else { return false }
+        tracked?.session = extended
+        return true
+    }
+
     /// A conversation switch invalidates work even when both composers contain identical text.
     /// The session key tolerates AX wrapper churn while retaining the tracker's navigation signal.
     func hasFocusedElementChanged(comparedTo focusedContext: FocusedInputSnapshot) -> Bool {
