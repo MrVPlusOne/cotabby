@@ -158,6 +158,11 @@ final class SuggestionEngineRouter {
         await openAICompatibleEngine.resetCachedGenerationContext()
     }
 
+    /// Only the llama engine produces continuations, whichever engine is selected now.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        await llamaEngine.continueSuggestion(continuation, maxTokens: maxTokens)
+    }
+
     /// Forwards the warmup hook only to the currently selected engine. The inactive backend has
     /// no benefit from warming caches the user is not about to hit, and the FM path specifically
     /// allocates a session as a side effect, so we keep that work out of the llama-selected path.

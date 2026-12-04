@@ -168,11 +168,13 @@ final class LlamaSuggestionEngine {
                 ]) { _, new in new }
             )
             let options = Self.makeGenerationOptions(for: request)
+            let firstWord = FirstWordTimer()
             // Nil for a single-shot request, so the decode loop schedules no per-token main-actor
             // work that nobody would receive.
             let onPartialRawText: (@Sendable (String) -> Void)?
             if let onPartial {
                 onPartialRawText = { raw in
+                    firstWord.note(raw)
                     // Decode-thread callback; normalization and delivery hop to the main actor.
                     // Hops are independent tasks, so a shorter cumulative can land after a longer
                     // one — the coordinator's monotonic render policy makes that harmless.
@@ -255,11 +257,11 @@ final class LlamaSuggestionEngine {
             )
             result.trace = output.trace
             result.tokens = output.tokens
-            // More may follow only when the shown text runs to where decoding stopped: a cut at a
-            // line break or a template marker ends the suggestion there.
-            result.reachedTokenLimit = output.reachedTokenLimit && rawSuggestion
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .hasSuffix(normalizedSuggestion.trimmingCharacters(in: .whitespacesAndNewlines))
+            result.reachedTokenLimit = Self.continues(output, raw: rawSuggestion, normalized: normalizedSuggestion)
+            result.continuation = result.reachedTokenLimit ? output.continuation.map {
+                SuggestionContinuation(generation: $0, request: request, normalizedText: normalizedSuggestion)
+            } : nil
+            result.firstWordLatency = firstWord.latency
             return result
         } catch is CancellationError {
             CotabbyLogger.suggestion.debug("Llama generation cancelled", metadata: baseMetadata)
@@ -313,11 +315,49 @@ final class LlamaSuggestionEngine {
         runtimeManager.resetPromptCache()
     }
 
+    /// Decodes up to `maxTokens` more tokens after `continuation`, from the model's own last token
+    /// with the suggestion's frozen prompt. The cumulative output is normalized as a whole, so
+    /// spacing and cuts at its end come out as for one long generation; the refill is what that
+    /// adds to the text already shown. Nil when the runtime cannot continue or the normalized text
+    /// no longer starts with what was there (a cut or a suppression of the whole).
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        let request = continuation.request
+        let started = Date()
+        let options = Self.makeGenerationOptions(for: request, maxPredictionTokens: maxTokens)
+        guard let output = try? await runtimeManager.continueGeneration(continuation.generation, options: options) else {
+            return nil
+        }
+        let normalized = SuggestionTextNormalizer.normalizeDetailed(output.text, for: request).text
+        guard normalized.hasPrefix(continuation.normalizedText) else { return nil }
+        var result = SuggestionResult(
+            generation: request.generation, rawText: output.text,
+            text: String(normalized.dropFirst(continuation.normalizedText.count)),
+            latency: Date().timeIntervalSince(started), spacingIsExact: true
+        )
+        result.tokens = output.tokens
+        result.reachedTokenLimit = Self.continues(output, raw: output.text, normalized: normalized)
+        result.continuation = result.reachedTokenLimit ? output.continuation.map {
+            SuggestionContinuation(generation: $0, request: request, normalizedText: normalized)
+        } : nil
+        result.resumedInPlace = output.resumedInPlace
+        result.trace = output.trace
+        return result
+    }
+
+    /// More may follow only when decoding ran to its budget and the shown text runs to where it
+    /// stopped: a cut at a line break or a template marker ends the suggestion there.
+    private static func continues(_ output: LlamaGenerationOutput, raw: String, normalized: String) -> Bool {
+        output.reachedTokenLimit && raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .hasSuffix(normalized.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// One shared mapping from a request to engine options so prewarm prefills decode under the
     /// exact sampling fingerprint the following generation will validate its KV reuse against.
-    private static func makeGenerationOptions(for request: SuggestionRequest) -> LlamaGenerationOptions {
+    private static func makeGenerationOptions(
+        for request: SuggestionRequest, maxPredictionTokens: Int? = nil
+    ) -> LlamaGenerationOptions {
         LlamaGenerationOptions(
-            maxPredictionTokens: request.maxPredictionTokens,
+            maxPredictionTokens: maxPredictionTokens ?? request.maxPredictionTokens,
             temperature: request.temperature,
             topK: request.topK,
             topP: request.topP,
@@ -338,3 +378,22 @@ final class LlamaSuggestionEngine {
 }
 
 extension LlamaSuggestionEngine: SuggestionGenerating {}
+
+/// When a streamed generation's first word was complete, noted from the decode thread.
+nonisolated private final class FirstWordTimer: @unchecked Sendable {
+    private let lock = NSLock()
+    private let start = Date()
+    private var noted: TimeInterval?
+
+    func note(_ raw: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        if noted == nil, SuggestionWords.hasCompleteFirstWord(raw) { noted = Date().timeIntervalSince(start) }
+    }
+
+    var latency: TimeInterval? {
+        lock.lock()
+        defer { lock.unlock() }
+        return noted
+    }
+}

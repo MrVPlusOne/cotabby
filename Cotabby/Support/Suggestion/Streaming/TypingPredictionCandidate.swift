@@ -113,6 +113,8 @@ nonisolated struct TypingPredictionCandidate {
             suppressionReason: result.suppressionReason)
         rebased.tokens = result.tokens
         rebased.reachedTokenLimit = result.reachedTokenLimit
+        rebased.continuation = result.continuation
+        rebased.firstWordLatency = result.firstWordLatency
         return rebased
     }
 }

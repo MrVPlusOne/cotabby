@@ -36,8 +36,15 @@ nonisolated struct TokenHealingBuffer {
         !visibleBytes.isEmpty
     }
 
-    init(replayedPrefix: [UInt8]) {
+    /// The visible bytes decoded so far, including an unfinished scalar at the end.
+    var bytes: [UInt8] { visibleBytes }
+
+    /// `continuing` resumes an earlier decode's visible bytes, so a continuation that finishes a
+    /// scalar split at the boundary publishes it whole.
+    init(replayedPrefix: [UInt8], continuing: [UInt8] = []) {
         remainingReplay = replayedPrefix[...]
+        visibleBytes = continuing
+        text = String(bytes: continuing, encoding: .utf8) ?? ""
     }
 
     /// Returns cumulative visible text only when this piece adds a complete UTF-8 continuation.

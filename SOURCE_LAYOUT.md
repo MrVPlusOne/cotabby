@@ -169,7 +169,8 @@ remain under `CotabbyTests/Evals`, and shared fixtures remain under `CotabbyTest
   offering them early. The token-limit window (`Support/Suggestion/Session/SuggestionWindow.swift`)
   uses the same boundary to show only the whole words that fit; even full acceptance inserts only
   the current visible offer. Matching typing consumes the buffered prediction, while streaming and
-  background refills may extend it without revising it.
+  background refills (the model decoding on from its own last token) may extend it without
+  revising it.
 - `Support/Suggestion/Session/SuggestionContinuationPlan.swift` constructs hypothetical completed
   or corrected text and its exact publication target. A virtual separating space asks for the
   next words rather than another ending; it never edits the host field. The coordinator's

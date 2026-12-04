@@ -229,6 +229,24 @@ struct LlamaGenerationOutput: Equatable, Sendable {
     /// True when decoding ran to the token budget: more text may follow, and the last word may be
     /// cut off.
     var reachedTokenLimit = false
+    /// Present when decoding ran to the budget: what `LlamaRuntimeCore.continueGeneration` needs
+    /// to keep decoding from the model's own last token.
+    var continuation: GenerationContinuation?
+    /// For a continuation: true when it resumed the held native state, false when it read its
+    /// tokens again.
+    var resumedInPlace = false
+}
+
+/// Where a generation stopped, at the token level: its prompt tokens and every token it sampled.
+/// A continuation resumes from the native state the generation left when nothing has used the
+/// engine since, and otherwise reads these same tokens again (never retokenized text), so it
+/// always continues exactly what was written.
+nonisolated struct GenerationContinuation: Equatable, Sendable {
+    let id: UUID
+    let promptTokens: [Int32]
+    let outputTokens: [Int32]
+    /// The output's bytes, which can end inside a scalar the next token completes.
+    let outputBytes: [UInt8]
 }
 
 /// The concrete runtime assets selected during bootstrap after checking available model files.

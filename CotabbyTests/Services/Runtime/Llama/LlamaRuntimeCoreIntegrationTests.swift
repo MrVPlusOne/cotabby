@@ -105,6 +105,34 @@ final class LlamaRuntimeCoreIntegrationTests: XCTestCase {
         }
     }
 
+    /// A refill continues the model's own decode: resuming the held state after a 6-token
+    /// generation gives exactly what one 12-token generation writes, and so does reading the
+    /// generation's tokens again after the engine was used for another prompt meanwhile.
+    func testContinuationMatchesOneLongerGenerationInPlaceAndAfterOtherWork() throws {
+        let core = try makeCore()
+        defer { core.shutdown() }
+        let prompt = "Hi Alex, thanks for sending the project update. I will review the schedule and send you my"
+        var short = options
+        short = LlamaGenerationOptions(
+            maxPredictionTokens: 6, temperature: short.temperature, topK: short.topK, topP: short.topP,
+            minP: short.minP, repetitionPenalty: short.repetitionPenalty, seed: short.seed, stopAtArgmaxEOG: false
+        )
+        let long = try core.generate(prompt: prompt, options: options)
+
+        for usesEngineMeanwhile in [false, true] {
+            core.resetPromptCache()
+            let first = try core.generate(prompt: prompt, options: short)
+            let continuation = try XCTUnwrap(first.continuation, "A decode that ran to its budget can go on")
+            if usesEngineMeanwhile {
+                _ = try core.generate(prompt: "A different document starts with the following summary", options: short)
+            }
+            let continued = try XCTUnwrap(core.continueGeneration(continuation, options: short))
+            XCTAssertEqual(continued.resumedInPlace, !usesEngineMeanwhile)
+            XCTAssertTrue(continued.text.hasPrefix(first.text), "A continuation never changes what was written")
+            XCTAssertEqual(continued.text, long.text, "meanwhile: \(usesEngineMeanwhile)")
+        }
+    }
+
     /// Reuse is decided from the token prefix alone. An edited prompt must keep the shared prefix
     /// and produce exactly the fresh result. With a sliding-window model this is the case
     /// `swa_full` enables: the trim lands inside the window instead of rebuilding.

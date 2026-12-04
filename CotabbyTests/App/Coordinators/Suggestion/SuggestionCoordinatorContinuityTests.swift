@@ -125,20 +125,24 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
     }
 
     /// A suggestion that ran to its decode budget is refilled in the background once an accept
-    /// leaves less than the lookahead ready. The refill asks from the real caret, and only what its
-    /// answer adds past the buffer is appended, so the words on screen stay exactly as they were
-    /// and the half-finished last word becomes showable.
-    func testAcceptRefillsAnOpenBufferWithoutChangingTheShownWords() async {
+    /// leaves less than the lookahead ready. The refill continues the model's own decode with the
+    /// suggestion's prompt unchanged (no new request), so the words on screen stay exactly as they
+    /// were and the half-finished last word becomes showable.
+    func testAcceptRefillsAnOpenBufferFromTheModelsOwnDecode() async {
         let rig = retained(makeCoordinatorRig(
             snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
             settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 3, debounceMilliseconds: 1)
         ))
         rig.engine.resultProvider = { request in
-            let isRefill = request.prefixText == "Hello there"
-            let text = isRefill ? " my good friend and more" : "there my good friend"
-            var result = SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01)
-            result.reachedTokenLimit = !isRefill
+            var result = SuggestionResult(generation: request.generation, rawText: "there my good friend",
+                                          text: "there my good friend", latency: 0.01)
+            result.reachedTokenLimit = true
+            result.continuation = Self.continuation(of: request, text: "there my good friend")
             return result
+        }
+        rig.engine.continuationProvider = { continuation, _ in
+            SuggestionResult(generation: continuation.request.generation, rawText: "there my good friend and more",
+                             text: " and more", latency: 0.01)
         }
 
         rig.coordinator.schedulePrediction()
@@ -149,10 +153,41 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
 
         await waitUntil { rig.interactionState.activeSession?.fullText == "there my good friend and more" }
-        XCTAssertEqual(rig.engine.requests.count, 2)
-        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Hello there")
+        XCTAssertEqual(rig.engine.requests.count, 1, "A refill continues the decode; the prompt is not rebuilt")
+        XCTAssertEqual(rig.engine.continuations.first?.request.prefixText, "Hello ")
         XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
         XCTAssertEqual(rig.interactionState.activeSession?.isOpen, false)
+    }
+
+    /// A refill that cannot continue changes nothing on screen and is not retried.
+    func testFailedRefillKeepsTheShownWords() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Hello "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 3, debounceMilliseconds: 1)
+        ))
+        rig.engine.resultProvider = { request in
+            var result = SuggestionResult(generation: request.generation, rawText: "there my good friend",
+                                          text: "there my good friend", latency: 0.01)
+            result.reachedTokenLimit = true
+            result.continuation = Self.continuation(of: request, text: "there my good friend")
+            return result
+        }
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession != nil }
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        await waitUntil { rig.engine.continuations.count == 1 && rig.coordinator.refillTask == nil }
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, " my good")
+        XCTAssertTrue(rig.coordinator.acceptCurrentSuggestion())
+        await Task.yield()
+        XCTAssertEqual(rig.engine.continuations.count, 1)
+        XCTAssertEqual(rig.engine.requests.count, 1)
+    }
+
+    private static func continuation(of request: SuggestionRequest, text: String) -> SuggestionContinuation {
+        SuggestionContinuation(
+            generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: Array(text.utf8)),
+            request: request, normalizedText: text
+        )
     }
 
     func testStreamingGrowsFollowingWordBufferWithoutRedisplayingTheSameVisibleWord() async {

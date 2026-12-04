@@ -131,6 +131,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// The decode of the text after the active suggestion's buffer (see `refillIfRunningLow`); one
     /// at a time, cancelled whenever the session is torn down or replaced.
     var refillTask: Task<Void, Never>?
+    /// Where the active suggestion's decode stopped, with the buffer it produced; a refill
+    /// continues it only while the session's buffer is still exactly that text.
+    var refillSource: (fullText: String, continuation: SuggestionContinuation)?
     /// Set when a full acceptance commits its final chunk; consumed by the next `apply`. Lets the
     /// coordinator drop a regeneration that only re-proposes the just-accepted tail before the host
     /// publishes the insert, the Chromium AX-publish race that otherwise loops accept/regenerate/

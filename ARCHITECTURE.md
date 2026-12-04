@@ -146,9 +146,11 @@ and cohesive mutable sub-state to smaller boundaries:
   The length setting is a token limit: one generation decodes it plus a three-token lookahead,
   and the ghost shows the whole words that fit within it from the caret, cut earlier by the
   optional certainty cutoff ([SuggestionWindow.swift](Cotabby/Support/Suggestion/Session/SuggestionWindow.swift)).
-  Accepting a word reveals the next decoded ones without changing any already shown, and once
-  accepts use up the lookahead the buffer is extended by a request from the real caret whose
-  answer must continue it (`refillIfRunningLow`).
+  Accepting a word reveals the next decoded ones without changing any already shown. Once
+  accepts use up the lookahead, the model keeps decoding from its own last token with the
+  suggestion's prompt unchanged (`refillIfRunningLow`, `LlamaRuntimeCore.continueGeneration`):
+  the prompt stays frozen while the user accepts or types what is shown, and is rebuilt only
+  when they type something else or leave the field.
 - [SuggestionWorkController.swift](Cotabby/Services/Suggestion/State/SuggestionWorkController.swift):
   debounce/generation tasks and monotonically increasing work IDs.
 - [SuggestionInteractionState.swift](Cotabby/Services/Suggestion/State/SuggestionInteractionState.swift):

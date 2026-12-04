@@ -136,10 +136,16 @@ protocol SuggestionGenerating: AnyObject {
     /// this the first suggestion in every field pays the full cold prompt decode). Failures are
     /// intentionally swallowed by implementations because prewarming is opportunistic.
     func prewarm(for request: SuggestionRequest) async
+    /// Decodes up to `maxTokens` more tokens of a suggestion from the model's own last token, for a
+    /// refill (see `SuggestionContinuation`). The result's `text` is only what the refill adds.
+    /// Nil when the engine cannot continue or the added text would not extend the suggestion.
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult?
 }
 
 extension SuggestionGenerating {
     func prewarm(for request: SuggestionRequest) async {}
+
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? { nil }
 
     func generateSuggestion(
         for request: SuggestionRequest,
@@ -171,6 +177,14 @@ protocol LlamaRuntimeGenerating: AnyObject {
     /// `generate` whose prompt extends this one only decodes the typed delta. Best-effort warmup:
     /// callers treat failures as "no cache primed", never as a user-facing error.
     func prefill(prompt: String, options: LlamaGenerationOptions) async throws
+    /// Keeps decoding after a generation that ran to its budget (`LlamaRuntimeManager`).
+    func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
+        -> LlamaGenerationOutput?
+}
+
+extension LlamaRuntimeGenerating {
+    func continueGeneration(_ continuation: GenerationContinuation, options: LlamaGenerationOptions) async throws
+        -> LlamaGenerationOutput? { nil }
 }
 
 @MainActor
@@ -287,4 +301,5 @@ protocol SuggestionCompletionLogging: AnyObject {
     func record(_ request: SuggestionRequest, result: SuggestionResult, shownText: String?, hiddenReason: String?)
     func noteAccepted(_ text: String)
     func noteHidden(_ reason: String)
+    func noteRefill(dropped: Bool, resumedInPlace: Bool)
 }

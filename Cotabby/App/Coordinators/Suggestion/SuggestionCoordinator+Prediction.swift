@@ -313,63 +313,54 @@ extension SuggestionCoordinator {
 
     /// Extends an open buffer once accepts or type-through leave less than
     /// `SuggestionLength.lookaheadTokens` ready past the shown words, so the ghost keeps its length
-    /// while the user takes words. The request is the one a fresh suggestion would make at the real
-    /// caret (the field once the accepted and typed text is in), with the same screen text: that
-    /// keeps the prompt cache's checkpoint on text that is really there. Prompting with the whole
-    /// unconsumed buffer moved the checkpoint past the caret, and typing anything else afterwards
-    /// then reread the whole prompt (seen in the round-10 log: 1,154 tokens, 531 ms). Its answer must
-    /// begin with the buffer still ahead of that caret; only the rest is appended, so no shown word
-    /// changes (`ActiveSuggestionSession.extendingPrediction`). A different answer is dropped.
+    /// while the user takes words. The model keeps decoding from its own last token with the
+    /// suggestion's prompt unchanged (Jiayi's rule, Dec 4: the prompt stays frozen while the user
+    /// accepts or types what is shown), so nothing already written is decoded again and a refill
+    /// can never disagree with what is shown; it only adds words after it. When something else
+    /// used the engine meanwhile (a background read of newer screen text at a pause), the refill
+    /// reads the suggestion's own tokens again first (`LlamaRuntimeCore.continueGeneration`).
     ///
     /// Deliberately outside `workController`: this generation must not become "the current work",
     /// or it would retire the in-flight cycle and its own result would be judged as a new
     /// suggestion. `clearSuggestion` cancels it, which frees the engine for the next request.
-    func refillIfRunningLow(_ session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
-        guard refillTask == nil, session.isOpen, session.length != nil, case .continuation = session.kind,
+    func refillIfRunningLow(_ session: ActiveSuggestionSession) {
+        guard refillTask == nil, session.isOpen, let length = session.length, case .continuation = session.kind,
+              let source = refillSource, source.fullText == session.fullText,
               session.tokensBeyondVisibleText < SuggestionLength.lookaheadTokens,
               !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
-        let typed = String(session.fullText.prefix(session.consumedCharacterCount))
-        let optimistic = SpeculativeAcceptanceContext.optimisticSnapshot(
-            after: rawContext, precedingText: session.baseContext.precedingText + typed
-        )
-        let context = interactionState.materializeContext(from: optimistic)
-        let request = buildRequest(for: context, visualContextSummary: screenExcerpt(for: context)).request
         let suggestionEngine = suggestionEngine
+        let maxTokens = max(length.tokenLimit, SuggestionLength.lookaheadTokens)
         refillTask = Task { @MainActor [weak self] in
-            let result = try? await suggestionEngine.generateSuggestion(for: request)
+            let result = await suggestionEngine.continueSuggestion(source.continuation, maxTokens: maxTokens)
             guard let self, !Task.isCancelled else { return }
             self.refillTask = nil
-            if let result { self.appendRefill(result, after: session, request: request) }
+            self.appendRefill(result, after: session)
         }
     }
 
-    private func appendRefill(_ result: SuggestionResult, after session: ActiveSuggestionSession, request: SuggestionRequest) {
-        let precedingText = request.context.precedingText
-        let text = GhostSpaceBoundary.liveAdjusted(
-            result.text, precedingText: precedingText, requestPrecedingText: result.spacingIsExact ? precedingText : nil
-        )
-        let pending = String(session.fullText.dropFirst(session.consumedCharacterCount))
-        guard text.hasPrefix(pending) else {
-            CotabbyLogger.suggestion.debug(
-                "Dropped a refill that did not continue the suggestion",
-                metadata: ["stage": .string("refill-mismatch"), "request_id": .string(request.requestID)]
-            )
+    private func appendRefill(_ result: SuggestionResult?, after session: ActiveSuggestionSession) {
+        guard let result else {
+            // Should not happen: the decode continues the shown text by construction. Stop
+            // refilling this suggestion; its buffer runs out and a fresh request follows.
+            refillSource = nil
+            completionLog?.noteRefill(dropped: true, resumedInPlace: false)
+            CotabbyLogger.suggestion.info("A refill could not continue the suggestion", metadata: ["stage": .string("refill-dropped")])
             return
         }
-        let added = String(text.dropFirst(pending.count))
         let shownBefore = interactionState.activeSession?.remainingText
-        // A refill that ends where the buffer does means the model stops there: close the buffer so
-        // its last word shows.
         guard let extended = interactionState.appendRefill(
-            added, tokens: SuggestionToken.spans(for: added, from: result.tokens),
+            result.text, tokens: SuggestionToken.spans(for: result.text, from: result.tokens),
             isOpen: result.reachedTokenLimit, to: session
         ) else { return }
+        refillSource = result.continuation.map { (extended.fullText, $0) }
+        completionLog?.noteRefill(dropped: false, resumedInPlace: result.resumedInPlace)
         CotabbyLogger.suggestion.debug(
             "Refilled the suggestion buffer",
             metadata: [
                 "stage": .string("refill"),
-                "request_id": .string(request.requestID),
-                "appended": .string(String(added.prefix(40))),
+                "appended": .string(String(result.text.prefix(40))),
+                "resumed_in_place": .stringConvertible(result.resumedInPlace),
+                "latency_ms": .stringConvertible(Int(result.latency * 1000)),
                 "open": .stringConvertible(extended.isOpen)
             ]
         )
@@ -377,14 +368,13 @@ extension SuggestionCoordinator {
             state = .ready
             reconcileActiveSession(with: focusModel.snapshot)
         }
-        if !added.isEmpty, let rawContext = focusModel.snapshot.context {
-            refillIfRunningLow(extended, rawContext: rawContext)
-        }
+        if !result.text.isEmpty { refillIfRunningLow(extended) }
     }
 
     func cancelRefill() {
         refillTask?.cancel()
         refillTask = nil
+        refillSource = nil
     }
 
     /// Runs the engine generation for `request` as the replaceable work for `workID`, applying the
@@ -1085,6 +1075,7 @@ extension SuggestionCoordinator {
         let session = startCompletionSession(prediction: prediction, visibleText: visibleText,
             context: liveContext, latency: result.latency, isFinal: true, wordEndingOnly: wordEndingOnly,
             modelTokens: fromModel ? result.tokens : [], reachedTokenLimit: fromModel && result.reachedTokenLimit)
+        if session.isOpen, let continuation = result.continuation { refillSource = (session.fullText, continuation) }
         suggestionAnchorCache.record(
             identityKey: liveContext.suggestionSessionIdentityKey,
             precedingText: liveContext.precedingText,

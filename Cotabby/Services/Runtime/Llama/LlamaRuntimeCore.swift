@@ -39,6 +39,10 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
     private(set) var lastRebuildReason: String?
     /// Why the cached prompt was dropped, for the next request's rebuild reason.
     private var droppedCacheReason: String?
+    /// The generation whose native state the sequence still holds, so `continueGeneration` can
+    /// keep sampling from it. Any other request that touches the sequence clears it. Guarded by
+    /// `autocompleteLock`.
+    private var resumable: (id: UUID, sequenceID: Int32)?
 
     /// The sequence the in-flight autocomplete operation is decoding into, published for
     /// `abortInFlightGeneration` to target from the canceller's thread. Guarded by its own lock
@@ -161,11 +165,53 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 sequenceID: sequenceID,
                 options: options,
                 healingPrefix: preparation.healingPrefix,
+                promptTokens: preparation.promptTokens,
                 onPartialRawText: onPartialRawText
             )
             output.trace?.promptTokens = preparation.promptTokens.count
             output.trace?.reusedPromptTokens = lastReusedPromptTokens
             output.trace?.rebuildReason = lastRebuildReason
+            return output
+        }
+    }
+
+    /// Decodes up to `options.maxPredictionTokens` more tokens after `continuation`, returning the
+    /// whole output so far (earlier text included). When the sequence still holds the state that
+    /// generation left, sampling simply resumes; otherwise the prompt and output tokens are read
+    /// again, reusing whatever prefix the cache shares, and sampling resumes after them. Nil when
+    /// that read cannot fit the context window.
+    func continueGeneration(
+        _ continuation: GenerationContinuation,
+        options: LlamaGenerationOptions,
+        operationID: UUID = UUID()
+    ) throws -> LlamaGenerationOutput? {
+        try withActiveOperation {
+            defer { clearAbortTarget() }
+            let sequenceID: Int32
+            let resumedInPlace: Bool
+            if let resumable, resumable.id == continuation.id, cachedSequence?.id == resumable.sequenceID {
+                sequenceID = resumable.sequenceID
+                self.resumable = nil
+                resumedInPlace = true
+                setAbortTarget(sequenceID, operationID: operationID)
+            } else {
+                guard let preparedRuntime else { throw LlamaRuntimeError.unavailable("The llama model is not loaded.") }
+                let tokens = continuation.promptTokens + continuation.outputTokens
+                guard tokens.count + options.maxPredictionTokens <= preparedRuntime.contextWindowTokens else { return nil }
+                var resumeOptions = options
+                resumeOptions.forceWordContinuation = false
+                let preparation = PreparedPrompt(
+                    promptBytes: tokens.flatMap { Array(engine.tokenPiece($0)) },
+                    promptTokens: tokens, healingPrefix: [], fingerprint: SamplingFingerprint(options: resumeOptions)
+                )
+                sequenceID = try obtainAutocompleteSequence(preparation: preparation, options: resumeOptions, operationID: operationID)
+                resumedInPlace = false
+            }
+            var output = runEngineSampledDecode(
+                sequenceID: sequenceID, options: options, healingPrefix: [], promptTokens: continuation.promptTokens,
+                continuing: continuation
+            )
+            output.resumedInPlace = resumedInPlace
             return output
         }
     }
@@ -356,16 +402,20 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         sequenceID: Int32,
         options: LlamaGenerationOptions,
         healingPrefix: [UInt8],
+        promptTokens: [Int32],
+        continuing continuation: GenerationContinuation? = nil,
         onPartialRawText: ((String) -> Void)? = nil
     ) -> LlamaGenerationOutput {
-        var generatedText = ""
+        var buffer = TokenHealingBuffer(replayedPrefix: healingPrefix, continuing: continuation?.outputBytes ?? [])
+        var generatedText = buffer.text
         var tokensGenerated = 0
         var sumLogprob = 0.0
         var stopReason = "budget_exhausted"
-        var buffer = TokenHealingBuffer(replayedPrefix: healingPrefix)
         var replayTokens = 0
         var trace = DecodeTrace(enabled: options.recordsTrace, options: options)
         var tokens: [GenerationTrace.Token] = []
+        // Every token sampled into the sequence (healing replay included), for a continuation.
+        var sampledTokens = continuation?.outputTokens ?? []
 
         for _ in 0 ..< options.maxPredictionTokens + healingPrefix.count {
             // Cooperative cancellation: when the wrapping Task is cancelled (caller hit a new
@@ -383,6 +433,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
                 break
             }
 
+            sampledTokens.append(result.token)
             let replayWasComplete = buffer.replayComplete
             let partial = buffer.append(tokenBytes: Self.extractPieceBytes(result))
             if buffer.hasReplayMismatch {
@@ -428,6 +479,15 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         output.trace = trace.finished(stopReason: stopReason)
         output.tokens = tokens
         output.reachedTokenLimit = stopReason == "budget_exhausted"
+        // Only a decode that ran to its budget can go on; the sequence then holds its state until
+        // another request uses it.
+        if output.reachedTokenLimit, !output.suppressedByLowConfidence {
+            let continuation = GenerationContinuation(
+                id: UUID(), promptTokens: promptTokens, outputTokens: sampledTokens, outputBytes: buffer.bytes
+            )
+            output.continuation = continuation
+            resumable = (continuation.id, sequenceID)
+        }
         return output
     }
 
@@ -526,6 +586,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
             engine.destroySequence(cachedSequence.id)
         }
         cachedSequence = nil
+        resumable = nil
     }
 
     /// Waits for every in-flight generate or prefill to finish, then frees all
@@ -585,6 +646,7 @@ nonisolated final class LlamaRuntimeCore: @unchecked Sendable {
         operationID: UUID
     ) throws -> Int32 {
         let promptTokens = preparation.promptTokens
+        resumable = nil
         lastRebuildReason = rebuildReason(for: preparation)
         if adoptSamplingIfNeeded(preparation.fingerprint, options: options),
            let cached = cachedSequence,

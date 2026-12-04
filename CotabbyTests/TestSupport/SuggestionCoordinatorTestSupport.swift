@@ -210,6 +210,15 @@ final class RigSuggestionEngine: SuggestionGenerating {
     func prewarm(for request: SuggestionRequest) async {
         prewarmedRequests.append(request)
     }
+
+    /// Answers refills; nil (the default) behaves like an engine that cannot continue.
+    var continuationProvider: ((SuggestionContinuation, Int) async -> SuggestionResult?)?
+    private(set) var continuations: [SuggestionContinuation] = []
+
+    func continueSuggestion(_ continuation: SuggestionContinuation, maxTokens: Int) async -> SuggestionResult? {
+        continuations.append(continuation)
+        return await continuationProvider?(continuation, maxTokens)
+    }
 }
 
 @MainActor

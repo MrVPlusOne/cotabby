@@ -29,6 +29,14 @@ struct SuggestionResult: Equatable, Sendable {
     /// True when decoding ran to its token budget, so the text may stop mid-word and more could
     /// follow (`ActiveSuggestionSession.isOpen`).
     var reachedTokenLimit = false
+    /// How to keep decoding this suggestion from the model's own last token (llama engine, when
+    /// `reachedTokenLimit`).
+    var continuation: SuggestionContinuation?
+    /// For a refill: true when it resumed the model's held state, false when it read the
+    /// suggestion's tokens again because the engine had been used since.
+    var resumedInPlace = false
+    /// When the first complete word was decoded (llama engine, streamed requests).
+    var firstWordLatency: TimeInterval?
 
     // This immutable Sendable value is also constructed by pure candidate-reconciliation rules.
     // Construction needs no UI actor; engine delivery and presentation remain main-actor owned.
@@ -47,4 +55,13 @@ struct SuggestionResult: Equatable, Sendable {
         self.suppressionReason = suppressionReason
         self.spacingIsExact = spacingIsExact
     }
+}
+
+/// A suggestion's place in its decode, for refills: the token-level state (`GenerationContinuation`),
+/// the request whose prompt stays frozen for the suggestion's life, and the engine's normalized
+/// text of everything decoded so far, against which a refill's added text is measured.
+nonisolated struct SuggestionContinuation: Equatable, Sendable {
+    let generation: GenerationContinuation
+    let request: SuggestionRequest
+    let normalizedText: String
 }

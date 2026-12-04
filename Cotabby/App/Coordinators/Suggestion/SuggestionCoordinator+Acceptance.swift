@@ -284,7 +284,7 @@ extension SuggestionCoordinator {
                 liveContext: liveContext
             )
             schedulePostInsertionRefresh()
-            refillIfRunningLow(advancedSession, rawContext: rawContext)
+            refillIfRunningLow(advancedSession)
             let workID = currentWorkID
             deferAcceptanceBookkeeping { [weak self] in
                 self?.logStage(
@@ -670,9 +670,7 @@ extension SuggestionCoordinator {
             suggestionStreamingState.recordRendered(advancedSession.remainingText)
         }
         state = .ready
-        if let rawContext = focusModel.snapshot.context {
-            refillIfRunningLow(advancedSession, rawContext: rawContext)
-        }
+        refillIfRunningLow(advancedSession)
         if isHoldingForHostMarkedText {
             // The host's own prediction still occupies the ghost's spot; the advanced tail stays
             // hidden until a snapshot without marked text reconciles and re-presents it.

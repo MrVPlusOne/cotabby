@@ -81,7 +81,8 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
             output: .init(
                 raw: result.rawText, shown: shownText,
                 hiddenReason: shownText == nil ? (result.suppressionReason ?? hiddenReason) : nil,
-                latencyMilliseconds: Int((result.latency * 1000).rounded()), trace: trace
+                latencyMilliseconds: Int((result.latency * 1000).rounded()),
+                firstWordMilliseconds: result.firstWordLatency.map { Int(($0 * 1000).rounded()) }, trace: trace
             )
         )
         let capture = request.visualContextSummary.flatMap {
@@ -101,6 +102,16 @@ final class CompletionLogRecorder: SuggestionCompletionLogging {
         guard let latestID else { return }
         latestShownAt = nil
         store.update(latestID) { $0.outcome.acceptedText += text }
+    }
+
+    /// Counts a refill of the latest suggestion's buffer.
+    func noteRefill(dropped: Bool, resumedInPlace: Bool) {
+        guard let latestID else { return }
+        store.update(latestID) { record in
+            record.outcome.refills = (record.outcome.refills ?? 0) + 1
+            if dropped { record.outcome.droppedRefills = (record.outcome.droppedRefills ?? 0) + 1 }
+            if !dropped, !resumedInPlace { record.outcome.rereadRefills = (record.outcome.rereadRefills ?? 0) + 1 }
+        }
     }
 
     /// The first reason the latest shown suggestion left the screen without being accepted.

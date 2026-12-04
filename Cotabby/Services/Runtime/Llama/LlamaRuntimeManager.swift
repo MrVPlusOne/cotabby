@@ -174,6 +174,33 @@ final class LlamaRuntimeManager: ObservableObject {
         }
     }
 
+    /// Keeps decoding after `continuation` (see `LlamaRuntimeCore.continueGeneration`). Returns
+    /// the whole output so far, or nil when the tokens could not be read again; cancellation
+    /// throws like `generate`.
+    func continueGeneration(
+        _ continuation: GenerationContinuation,
+        options: LlamaGenerationOptions
+    ) async throws -> LlamaGenerationOutput? {
+        _ = try await preparedRuntime()
+        let core = self.core
+        let operationID = UUID()
+        let task = Task.detached {
+            try core.continueGeneration(continuation, options: options, operationID: operationID)
+        }
+        do {
+            return try await withTaskCancellationHandler {
+                let output = try await task.value
+                try Task.checkCancellation()
+                return output
+            } onCancel: {
+                task.cancel()
+                core.abortInFlightGeneration(operationID: operationID)
+            }
+        } catch is CancellationError {
+            throw LlamaRuntimeError.cancelled
+        }
+    }
+
     /// Clears the native prompt KV cache without unloading the model.
     func resetPromptCache() {
         core.resetPromptCache()

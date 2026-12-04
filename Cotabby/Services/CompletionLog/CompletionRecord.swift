@@ -32,6 +32,8 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         /// Why nothing (or less) was shown: the normalizer's suppression, or the overlay's reason.
         var hiddenReason: String?
         var latencyMilliseconds: Int
+        /// When the first complete word was decoded, for streamed local requests.
+        var firstWordMilliseconds: Int?
         var trace: GenerationTrace?
     }
 
@@ -44,6 +46,11 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         /// a dismissal, a focus or screen change), and how long it had been on screen.
         var hiddenBy: String?
         var visibleMilliseconds: Int?
+        /// Background refills of this suggestion's buffer, how many could not continue it (should
+        /// be none), and how many had to read its tokens again instead of resuming in place.
+        var refills: Int?
+        var droppedRefills: Int?
+        var rereadRefills: Int?
     }
 
     /// Where the focused field sat in the screen capture, in Vision's unit space (origin bottom-left),
