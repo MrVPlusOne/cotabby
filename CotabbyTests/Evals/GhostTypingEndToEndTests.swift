@@ -154,7 +154,8 @@ final class SimulatedGhostField: GhostTypingSurface {
         rig.overlayController.onStateChange = { [weak self] state in
             if case .visible(let text, _, _) = state {
                 self?.presentations.append(GhostPresentation(
-                    time: Date().timeIntervalSince1970, text: text, ends: rig.coordinator.shownSuggestionEnds
+                    time: Date().timeIntervalSince1970, text: text, ends: rig.coordinator.shownSuggestionEnds,
+                    cut: rig.coordinator.shownSuggestionIsCutAtLimit
                 ))
             } else {
                 self?.presentations.append(GhostPresentation(time: Date().timeIntervalSince1970, text: nil))

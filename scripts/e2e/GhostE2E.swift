@@ -168,7 +168,8 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
                   let time = object["t"] as? Double
             else { continue }
             presentations.append(GhostPresentation(
-                time: time, text: object["text"] as? String, ends: object["ends"] as? Bool ?? false
+                time: time, text: object["text"] as? String, ends: object["ends"] as? Bool ?? false,
+                cut: object["cut"] as? Bool ?? false
             ))
         }
     }

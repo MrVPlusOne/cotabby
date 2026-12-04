@@ -177,6 +177,31 @@ final class ActiveSuggestionSessionTests: XCTestCase {
         XCTAssertTrue(session.advancing(by: 4).isExhausted)
     }
 
+    /// A ghost that stops before a piece too long for the token limit is full, not waiting for more;
+    /// one that stops before a word still being decoded is not.
+    func test_activeSuggestionSession_knowsWhenTheNextPieceDoesNotFitTheLimit() {
+        let cut = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(),
+            fullText: " Thanks! 2025",
+            length: SuggestionLength(tokenLimit: 6),
+            tokens: [unit(7), unit(1), unit(1), unit(1), unit(1), unit(1), unit(1)],
+            isOpen: true,
+            latency: 0
+        )
+        XCTAssertEqual(cut.remainingText, " Thanks")
+        XCTAssertTrue(cut.isCutAtTokenLimit)
+
+        let waiting = ActiveSuggestionSession(
+            baseContext: CotabbyTestFixtures.focusedInputContext(),
+            fullText: " see you tom",
+            length: SuggestionLength(tokenLimit: 6),
+            tokens: [unit(4), unit(4), unit(4)],
+            isOpen: true,
+            latency: 0
+        )
+        XCTAssertFalse(waiting.isCutAtTokenLimit)
+    }
+
     private func unit(_ characterCount: Int) -> SuggestionToken {
         SuggestionToken(characterCount: characterCount, probability: 1)
     }

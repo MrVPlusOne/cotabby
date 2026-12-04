@@ -18,6 +18,8 @@ struct GhostPresentation {
     let text: String?
     /// True when nothing more of the suggestion was coming: the model ended it there.
     var ends = false
+    /// True when the next piece of the suggestion did not fit the token limit: the ghost is full.
+    var cut = false
 }
 
 /// A field someone types into with Cotabby's ghost beside it.
@@ -41,6 +43,8 @@ struct GhostTypingReport: Encodable {
         let ghost: String?
         /// The model ended the suggestion there; a short ghost is then its whole answer.
         let ghostEnds: Bool
+        /// The next piece did not fit the token limit; a short ghost is then as long as it may be.
+        let ghostCut: Bool
         /// From the last key to the first ghost shown after it.
         let firstGhostMilliseconds: Double?
     }
@@ -55,6 +59,9 @@ struct GhostTypingReport: Encodable {
     var checkpoints: [Checkpoint] = []
     var steps: [Step] = []
     var failures: [String] = []
+    /// One-word ghosts the token limit cut short because the next piece was too long: allowed, but
+    /// listed so a reader sees how often the limit leaves a single word.
+    var cutShort: [String] = []
     var aborted: String?
     var passed = false
 
@@ -69,6 +76,7 @@ struct GhostTypingReport: Encodable {
         let tabs = steps.filter { $0.kind == "tab" }.count
         lines.append("\(checkpoints.count) checks, \(steps.count - tabs) typed-through keys, \(tabs) Tabs")
         if let aborted { lines.append("ABORTED: \(aborted)") }
+        lines += cutShort.map { "LIMIT: \($0)" }
         lines += failures.map { "FAIL: \($0)" }
         lines.append(passed ? "PASSED" : "FAILED")
         return lines.joined(separator: "\n")
@@ -178,6 +186,7 @@ final class GhostTypingScenario {
             textBeforeCaret: String(surface.textBeforeCaret.suffix(60)),
             ghost: ghost,
             ghostEnds: surface.presentations.last?.ends ?? false,
+            ghostCut: surface.presentations.last?.cut ?? false,
             firstGhostMilliseconds: firstGhost.map { ($0.time - lastKey) * 1000 }
         ))
     }
@@ -244,7 +253,8 @@ final class GhostTypingScenario {
     }
 
     /// A settled ghost must exist and show more than one word, unless the model ended the suggestion
-    /// after that word (`GhostPresentation.ends`).
+    /// after that word (`GhostPresentation.ends`). A one-word ghost whose next piece does not fit the
+    /// token limit (`GhostPresentation.cut`) is as long as the window allows: listed, not failed.
     private func evaluate() {
         for checkpoint in report.checkpoints {
             let at = "\(checkpoint.label), after \"…\(checkpoint.textBeforeCaret.suffix(30))\""
@@ -253,7 +263,10 @@ final class GhostTypingScenario {
                 continue
             }
             let words = ghost.split(whereSeparator: \.isWhitespace)
-            if words.count <= 1, !checkpoint.ghostEnds {
+            guard words.count <= 1, !checkpoint.ghostEnds else { continue }
+            if checkpoint.ghostCut {
+                report.cutShort.append("One-word ghost \"\(ghost)\" at \(at): the next piece does not fit the limit")
+            } else {
                 report.failures.append("One-word ghost \"\(ghost)\" at \(at)")
             }
         }

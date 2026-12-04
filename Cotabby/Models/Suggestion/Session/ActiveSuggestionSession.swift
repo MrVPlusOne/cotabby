@@ -98,6 +98,17 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         SuggestionWindow.span(tokens, from: consumedCharacterCount, to: fullText.count).count
     }
 
+    /// True when the ghost stops before a piece of the buffer that would take it past the token
+    /// limit: the window is full, however few words it shows ("Thanks" before "! 2025", six
+    /// tokens of its own).
+    var isCutAtTokenLimit: Bool {
+        guard let length else { return false }
+        let visibleEnd = consumedCharacterCount + remainingText.count
+        let unit = SuggestionSessionReconciler.nextAcceptanceChunk(from: String(fullText.dropFirst(visibleEnd)))
+        guard !unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return SuggestionWindow.span(tokens, from: consumedCharacterCount, to: visibleEnd + unit.count).count > length.tokenLimit
+    }
+
     /// Returns a new session advanced by the accepted or typed character count.
     /// The original value stays unchanged because this type models immutable interaction state.
     func advancing(by consumedCharacters: Int) -> ActiveSuggestionSession {

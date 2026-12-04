@@ -410,6 +410,11 @@ extension SuggestionCoordinator {
         return !isAwaitingExtension(session) && preparedContinuation == nil
     }
 
+    /// True when the ghost is as long as the token limit allows: its next piece does not fit.
+    var shownSuggestionIsCutAtLimit: Bool {
+        interactionState.activeSession?.isCutAtTokenLimit ?? false
+    }
+
     /// Holds a used-up session for the rest of its suggestion: the ghost hides, the accept key
     /// stays owned and a press is queued (`flushQueuedPostExhaustionAcceptIfNeeded`), and the
     /// refill runs if it is not already.
