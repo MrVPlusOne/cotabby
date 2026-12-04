@@ -183,6 +183,42 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1)
     }
 
+    /// Typing into a suggestion whose open buffer ends in a word of several tokens asks for more
+    /// once less than a decode is left ahead of the caret. Counting only the tokens past the shown
+    /// words never did: the held-back last word (". I'll", three tokens) kept that count at three
+    /// while typing shrank the ghost to one word, "ions" after "any quest" (found by the ghost
+    /// end-to-end test, the one-word ghosts Jiayi reported on Dec 4).
+    func testTypingIntoABufferEndingInAHeldBackWordAsksForMore() async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Let me know if you have any ques"),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 6, debounceMilliseconds: 1)
+        ))
+        let text = "tions. I'll"
+        rig.engine.resultProvider = { request in
+            var result = SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01)
+            result.tokens = ["t", "ions", ".", " I", "'ll"].map { GenerationTrace.Token(text: $0, probability: 1) }
+            result.reachedTokenLimit = true
+            result.continuation = Self.continuation(of: request, text: text)
+            return result
+        }
+        rig.engine.continuationProvider = { continuation, _ in
+            var result = SuggestionResult(generation: continuation.request.generation, rawText: text + " send you the",
+                                          text: " send you the", latency: 0.01)
+            result.tokens = [" send", " you", " the"].map { GenerationTrace.Token(text: $0, probability: 1) }
+            result.reachedTokenLimit = true
+            return result
+        }
+
+        rig.coordinator.schedulePrediction()
+        await waitUntil { rig.interactionState.activeSession != nil }
+        XCTAssertEqual(rig.interactionState.activeSession?.remainingText, "tions")
+        _ = rig.coordinator.handleInputEvent(CotabbyTestFixtures.inputEvent(kind: .textMutation, characters: "t"))
+        rig.setFocusedInput(CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Let me know if you have any quest"))
+
+        await waitUntil { rig.interactionState.activeSession?.remainingText == "ions. I'll send you" }
+        XCTAssertEqual(rig.engine.requests.count, 1, "the refill continues the suggestion; nothing is asked again")
+    }
+
     private static func continuation(of request: SuggestionRequest, text: String) -> SuggestionContinuation {
         SuggestionContinuation(
             generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: Array(text.utf8)),

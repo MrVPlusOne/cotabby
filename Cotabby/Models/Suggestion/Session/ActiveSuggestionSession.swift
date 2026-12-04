@@ -90,11 +90,12 @@ struct ActiveSuggestionSession: Equatable, Sendable {
         remainingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Tokens of the buffer past what the ghost offers now: how much is ready before accepts run
-    /// the buffer dry.
-    var tokensBeyondVisibleText: Int {
-        let visibleEnd = consumedCharacterCount + remainingText.count
-        return SuggestionWindow.span(tokens, from: visibleEnd, to: fullText.count).count
+    /// Tokens of the buffer from the caret on: what the ghost can still be cut from. Counted from
+    /// the caret, not from the end of what is shown, because an open buffer holds back the word that
+    /// reaches its end: a held-back word of three tokens kept the count past the shown words at three
+    /// while Tabs and typing shrank the ghost to one word, and no refill started (Jiayi, Dec 4).
+    var tokensAheadOfCaret: Int {
+        SuggestionWindow.span(tokens, from: consumedCharacterCount, to: fullText.count).count
     }
 
     /// Returns a new session advanced by the accepted or typed character count.

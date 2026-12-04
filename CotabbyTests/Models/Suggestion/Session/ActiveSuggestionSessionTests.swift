@@ -152,7 +152,8 @@ final class ActiveSuggestionSessionTests: XCTestCase {
             latency: 0
         )
         XCTAssertEqual(session.remainingText, " see you")
-        XCTAssertEqual(session.tokensBeyondVisibleText, 1)
+        XCTAssertEqual(session.tokensAheadOfCaret, 3)
+        XCTAssertEqual(session.advancing(by: 4).tokensAheadOfCaret, 2)
 
         let refilled = try XCTUnwrap(session.extendingPrediction(
             to: " see you tomorrow at noon", addedTokens: [unit(5), unit(3), unit(5)], isOpen: false

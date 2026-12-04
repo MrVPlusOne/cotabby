@@ -311,9 +311,9 @@ extension SuggestionCoordinator {
         )
     }
 
-    /// Extends an open buffer once accepts or type-through leave less than
-    /// `SuggestionLength.lookaheadTokens` ready past the shown words, so the ghost keeps its length
-    /// while the user takes words. The model keeps decoding from its own last token with the
+    /// Extends an open buffer once accepts or type-through leave less than one generation's decode
+    /// (`SuggestionLength.decodeTokens`) ahead of the caret, so the ghost keeps its full length while
+    /// the user takes words. The model keeps decoding from its own last token with the
     /// suggestion's prompt unchanged (Jiayi's rule, Dec 4: the prompt stays frozen while the user
     /// accepts or types what is shown), so nothing already written is decoded again and a refill
     /// can never disagree with what is shown; it only adds words after it. When something else
@@ -326,7 +326,7 @@ extension SuggestionCoordinator {
     func refillIfRunningLow(_ session: ActiveSuggestionSession) {
         guard refillTask == nil, session.isOpen, let length = session.length, case .continuation = session.kind,
               let source = refillSource, source.fullText == session.fullText,
-              session.isExhausted || session.tokensBeyondVisibleText < SuggestionLength.lookaheadTokens,
+              session.isExhausted || session.tokensAheadOfCaret < length.decodeTokens,
               !userDefaults.bool(forKey: Self.refillDisabledDefaultsKey) else { return }
         let suggestionEngine = suggestionEngine
         let maxTokens = max(length.tokenLimit, SuggestionLength.lookaheadTokens)
