@@ -837,7 +837,10 @@ final class OverlayController: SuggestionOverlayControlling {
             textColor: ghostTextColor(for: session.geometry),
             keycapLabel: acceptanceHintLabel,
             panelOrigin: frame.origin,
-            isDarkAppearance: isDarkAppearance
+            isDarkAppearance: isDarkAppearance,
+            nextUnitRange: session.geometry.isCorrection
+                ? nil : NextTabUnitMarking.nextUnitRange(in: session.fullText, consumedUTF16: session.consumedUTF16),
+            marking: NextTabUnitMarking.resolved()
         )
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()

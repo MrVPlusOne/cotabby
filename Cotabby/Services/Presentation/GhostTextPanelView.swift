@@ -21,6 +21,10 @@ final class GhostTextPanelView: NSView {
         /// Global Cocoa origin of the panel this view fills.
         let panelOrigin: CGPoint
         let isDarkAppearance: Bool
+        /// The part of the suggestion the next Tab accepts, in the layout's UTF-16 offsets, and how
+        /// it is set apart (`NextTabUnitMarking`).
+        var nextUnitRange: NSRange?
+        var marking: NextTabUnitMarking = .none
     }
 
     var content: Content? {
@@ -65,14 +69,67 @@ final class GhostTextPanelView: NSView {
             .foregroundColor: content.textColor
         ]
         for row in content.layout.rows where !row.text.isEmpty {
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: row.text, attributes: attributes))
+            let line = CTLineCreateWithAttributedString(Self.attributedRow(row, attributes: attributes, content: content))
             context.textPosition = CGPoint(x: row.penX - origin.x, y: row.baselineY - origin.y)
             CTLineDraw(line, context)
+            if content.marking == .underline, let local = Self.localUnitRange(in: row, content: content) {
+                drawUnderline(line, local: local, row: row, origin: origin, content: content)
+            }
         }
 
         if let keycapLabel = content.keycapLabel, let keycapFrame = content.layout.keycapFrame {
             drawKeycap(label: keycapLabel, in: keycapFrame.offsetBy(dx: -origin.x, dy: -origin.y), dark: content.isDarkAppearance)
         }
+    }
+
+    /// One row's text with the next Tab's unit set apart as `content.marking` says.
+    static func attributedRow(
+        _ row: GhostTextLayout.Row, attributes: [NSAttributedString.Key: Any], content: Content
+    ) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: row.text, attributes: attributes)
+        guard content.marking != .none, content.nextUnitRange != nil else { return text }
+        let local = localUnitRange(in: row, content: content)
+        let color = content.textColor
+        switch content.marking {
+        case .none:
+            break
+        case .dimTail:
+            text.addAttribute(.foregroundColor, value: color.withAlphaComponent(color.alphaComponent * 0.45),
+                              range: NSRange(location: 0, length: text.length))
+            if let local { text.addAttribute(.foregroundColor, value: color, range: local) }
+        case .underline:
+            break // drawn by `drawUnderline`: CoreText's own underline sits too low for a ghost
+        case .accent:
+            if let local {
+                text.addAttribute(.foregroundColor,
+                                  value: NSColor.controlAccentColor.withAlphaComponent(max(color.alphaComponent, 0.85)), range: local)
+            }
+        }
+        return text
+    }
+
+    /// The part of `row` (in its own UTF-16 offsets) the next Tab accepts, if any.
+    static func localUnitRange(in row: GhostTextLayout.Row, content: Content) -> NSRange? {
+        guard let unit = content.nextUnitRange else { return nil }
+        let overlap = NSIntersectionRange(unit, row.utf16Range)
+        guard overlap.length > 0 else { return nil }
+        return NSRange(location: overlap.location - row.utf16Range.location, length: overlap.length)
+    }
+
+    /// A hairline under the next Tab's unit, just below the baseline, in the ghost color, leaving
+    /// out leading spaces so it starts under the word.
+    private func drawUnderline(_ line: CTLine, local: NSRange, row: GhostTextLayout.Row, origin: CGPoint, content: Content) {
+        let leadingSpaces = (row.text as NSString).substring(with: local).prefix { $0 == " " }.utf16.count
+        let start = CTLineGetOffsetForStringIndex(line, local.location + leadingSpaces, nil)
+        let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(local), nil)
+        guard end > start else { return }
+        let lineY = row.baselineY - origin.y + content.layout.font.underlinePosition * 0.6
+        let path = NSBezierPath()
+        path.move(to: CGPoint(x: row.penX - origin.x + start, y: lineY))
+        path.line(to: CGPoint(x: row.penX - origin.x + end, y: lineY))
+        path.lineWidth = max(1, content.layout.font.underlineThickness * 0.8)
+        content.textColor.setStroke()
+        path.stroke()
     }
 
     /// The accept-key pill, in the colors the card's SwiftUI `GhostKeycap` uses (`GhostTextPalette`),
