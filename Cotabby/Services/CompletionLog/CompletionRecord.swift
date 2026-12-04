@@ -103,6 +103,39 @@ nonisolated struct CompletionRecord: Codable, Equatable, Identifiable, Sendable 
         saved ? .saved : keptAt != nil ? .kept : .recent
     }
 
+    /// Whether what was shown is what the user went on to write.
+    enum Judgment: Equatable {
+        /// No suggestion was on screen.
+        case nothingShown
+        /// Shown, but the user has not typed enough after it yet (or moved on before they had).
+        case unknown
+        /// The whole suggestion, word for word, is how the user's text went on: they accepted it,
+        /// or typed it themselves.
+        case correct
+        case incorrect
+    }
+
+    /// Judged on the whole suggestion, not only its first word: it is correct when the text the
+    /// user accepted or typed next starts with exactly what was shown (leading spaces aside) and
+    /// the word does not run on ("I" is not right when they typed "I'm").
+    var judgment: Judgment {
+        guard let shown = output.shown, !shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .nothingShown
+        }
+        if Self.text(outcome.acceptedText, startsWith: shown) { return .correct }
+        guard let typed = outcome.typedNext else { return .unknown }
+        return Self.text(typed, startsWith: shown) ? .correct : .incorrect
+    }
+
+    private static func text(_ text: String, startsWith shown: String) -> Bool {
+        let shown = shown.drop(while: \.isWhitespace)
+        let text = text.drop(while: \.isWhitespace)
+        guard !shown.isEmpty, text.hasPrefix(shown) else { return false }
+        let next = text.dropFirst(shown.count).first
+        let endsInWord = shown.last.map { $0.isLetter || $0.isNumber } ?? false
+        return !(endsInWord && next.map { $0.isLetter || $0.isNumber || "'’".contains($0) } == true)
+    }
+
     /// Markdown for pasting into a chat with an AI to analyse the completion.
     var markdown: String {
         var lines = [

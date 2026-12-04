@@ -81,6 +81,7 @@ private struct CompletionRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
+                JudgmentMark(judgment: record.judgment)
                 if record.saved { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                 Text(record.applicationName).font(.caption.weight(.semibold))
                 Text(record.lastSeenAt, style: .relative).font(.caption).foregroundStyle(.secondary)
@@ -114,6 +115,8 @@ private struct CompletionDetailView: View {
     @State private var editedPrompt = ""
     @State private var replayError: String?
     @State private var isReplaying = false
+    /// Bumped by ⌘F to open the prompt's find bar.
+    @State private var promptFindRequests = 0
 
     var body: some View {
         ScrollView {
@@ -122,7 +125,15 @@ private struct CompletionDetailView: View {
                 saveControls
                 section("What was shown") { shownBlock }
                 if let trace = record.output.trace { section("Tokens (probability)") { TokenFlowView(trace: trace) } }
-                section("Prompt") { PromptTextView(record: record) }
+                section("Prompt") {
+                    PromptTextView(record: record, findRequests: promptFindRequests)
+                        .frame(height: 420)
+                } accessory: {
+                    Button { promptFindRequests += 1 } label: { Label("Find", systemImage: "magnifyingglass") }
+                        .keyboardShortcut("f")
+                        .buttonStyle(.borderless)
+                        .help("Find in the prompt (⌘F); Return and ⇧Return step through the matches")
+                }
                 if let url = store.imageURL(for: record), let image = NSImage(contentsOf: url) {
                     section("Screen capture") {
                         Image(nsImage: image).resizable().scaledToFit()
@@ -210,6 +221,9 @@ private struct CompletionDetailView: View {
                 Text("Accepted: \(record.outcome.acceptedText.debugDescription)").font(.caption.monospaced())
             }
             Text("Typed next: \(record.outcome.typedNext?.debugDescription ?? "not yet known")").font(.caption.monospaced())
+            if let verdict = JudgmentMark.description(record.judgment) {
+                Label { Text(verdict) } icon: { JudgmentMark(judgment: record.judgment) }.font(.caption)
+            }
             if let hiddenBy = record.outcome.hiddenBy {
                 Text("Went away after \(record.outcome.visibleMilliseconds ?? 0) ms: \(hiddenBy)")
                     .font(.caption).foregroundStyle(.orange)
@@ -274,8 +288,18 @@ private struct CompletionDetailView: View {
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        section(title, content: content) { EmptyView() }
+    }
+
+    private func section(
+        _ title: String, @ViewBuilder content: () -> some View, @ViewBuilder accessory: () -> some View
+    ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.subheadline.weight(.semibold))
+            HStack {
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                accessory()
+            }
             content()
         }
     }
@@ -311,27 +335,88 @@ private struct TokenFlowView: View {
     }
 }
 
-/// The prompt as sent, with the typed text and the screen text tinted so their place is visible.
-private struct PromptTextView: View {
-    let record: CompletionRecord
+/// Correct, incorrect or not yet known (see `CompletionRecord.judgment`); nothing when nothing was shown.
+private struct JudgmentMark: View {
+    let judgment: CompletionRecord.Judgment
 
     var body: some View {
-        Text(attributed)
-            .font(.system(.caption, design: .monospaced))
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
-            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        switch judgment {
+        case .correct: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Correct")
+        case .incorrect: Image(systemName: "xmark.circle.fill").foregroundStyle(.red).help("Incorrect")
+        case .unknown: Image(systemName: "circle.dotted").foregroundStyle(.secondary).help("Not known yet")
+        case .nothingShown: EmptyView()
+        }
     }
 
-    private var attributed: AttributedString {
-        var text = AttributedString(record.prompt)
-        let marks: [(String?, Color)] = [
-            (record.inputs.screenText, .orange), (record.inputs.typedText, .blue)
+    static func description(_ judgment: CompletionRecord.Judgment) -> String? {
+        switch judgment {
+        case .correct: "Correct: the user accepted or typed exactly what was shown."
+        case .incorrect: "Incorrect: the user went on differently."
+        case .unknown: "Not known yet: too little typed after it."
+        case .nothingShown: nil
+        }
+    }
+}
+
+/// The prompt as sent, with the typed text and the screen text tinted so their place is visible.
+/// A text view rather than `Text`, for the system find bar: ⌘F opens it (`findRequests`), every
+/// match is highlighted, and Return and ⇧Return (or ⌘G and ⇧⌘G) step through them.
+private struct PromptTextView: NSViewRepresentable {
+    let record: CompletionRecord
+    let findRequests: Int
+
+    final class Coordinator {
+        var recordID: String?
+        var findRequests = 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSTextView.scrollableTextView()
+        scrollView.drawsBackground = false
+        if let textView = scrollView.documentView as? NSTextView {
+            textView.isEditable = false
+            textView.isSelectable = true
+            textView.usesFindBar = true
+            textView.isIncrementalSearchingEnabled = true
+            textView.drawsBackground = false
+            textView.textContainerInset = NSSize(width: 6, height: 6)
+        }
+        scrollView.wantsLayer = true
+        scrollView.layer?.cornerRadius = 6
+        scrollView.layer?.backgroundColor = NSColor.secondaryLabelColor.withAlphaComponent(0.06).cgColor
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        if context.coordinator.recordID != record.id {
+            context.coordinator.recordID = record.id
+            textView.textStorage?.setAttributedString(attributed)
+        }
+        if context.coordinator.findRequests != findRequests {
+            context.coordinator.findRequests = findRequests
+            textView.window?.makeFirstResponder(textView)
+            let action = NSMenuItem()
+            action.tag = NSTextFinder.Action.showFindInterface.rawValue
+            textView.performTextFinderAction(action)
+        }
+    }
+
+    private var attributed: NSAttributedString {
+        let text = NSMutableAttributedString(string: record.prompt, attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
+            .foregroundColor: NSColor.labelColor
+        ])
+        let prompt = record.prompt as NSString
+        let marks: [(String?, NSColor)] = [
+            (record.inputs.screenText, .systemOrange), (record.inputs.typedText, .systemBlue)
         ]
         for case let (piece?, color) in marks where !piece.isEmpty {
-            if let range = text.range(of: String(piece.suffix(2000)), options: .backwards) {
-                text[range].backgroundColor = color.opacity(0.15)
+            let range = prompt.range(of: String(piece.suffix(2000)), options: .backwards)
+            if range.location != NSNotFound {
+                text.addAttribute(.backgroundColor, value: color.withAlphaComponent(0.15), range: range)
             }
         }
         return text

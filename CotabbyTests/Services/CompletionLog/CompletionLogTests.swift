@@ -184,6 +184,28 @@ final class CompletionLogTests: XCTestCase {
         XCTAssertEqual(typedNext["mand"], "poser. I'll")
     }
 
+    /// A suggestion is correct when the user accepted it or typed exactly it next, leading spaces
+    /// aside; a word that runs on ("I" before "I'm") is not. Without enough typed after it the
+    /// verdict waits, and nothing shown gets none.
+    func test_judgmentComparesTheWholeSuggestionWithWhatCameNext() {
+        func judged(shown: String?, accepted: String = "", typed: String?) -> CompletionRecord.Judgment {
+            var item = record(prompt: "See you at the", key: "k")
+            item.output.shown = shown
+            item.outcome.acceptedText = accepted
+            item.outcome.typedNext = typed
+            return item.judgment
+        }
+        XCTAssertEqual(judged(shown: " office", typed: " office tomorrow."), .correct)
+        XCTAssertEqual(judged(shown: " office", typed: "office tomorrow."), .correct)
+        XCTAssertEqual(judged(shown: "mposer", typed: "mposer. I'll check"), .correct)
+        XCTAssertEqual(judged(shown: " office", accepted: " office", typed: nil), .correct)
+        XCTAssertEqual(judged(shown: "nversation", typed: "mposer. I'll check"), .incorrect)
+        XCTAssertEqual(judged(shown: " I", typed: " I'm on my way."), .incorrect)
+        XCTAssertEqual(judged(shown: " office", typed: " offices nearby."), .incorrect)
+        XCTAssertEqual(judged(shown: " office", typed: nil), .unknown)
+        XCTAssertEqual(judged(shown: nil, typed: " office tomorrow."), .nothingShown)
+    }
+
     func test_aShownSuggestionThatGoesAwayRecordsWhyAndHowLong() throws {
         let store = CompletionLogStore(directory: directory)
         var now = Date()
