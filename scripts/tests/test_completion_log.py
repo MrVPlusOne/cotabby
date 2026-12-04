@@ -48,6 +48,17 @@ class FailureTypeTests(unittest.TestCase):
         self.assertEqual(self.kind("下午", "上午十点在会议室见面吧。", typed_text="我们明天"), "wrong-word")
 
 
+class JunkShapeTests(unittest.TestCase):
+    """The shapes `stats` watches for; prose, hyphenated words and prices must not match."""
+    def test_shapes(self):
+        self.assertEqual(log_cli.junk_shape(" ------"), "separator run")
+        self.assertEqual(log_cli.junk_shape("\n$ make test"), "shell prompt")
+        self.assertEqual(log_cli.junk_shape("[Suggestion raw-output] stage=ready"), "Cotabby log line")
+        self.assertEqual(log_cli.junk_shape(" ```swift"), "code fence")
+        for prose in [" the two-phase plan", " costs $5 a month", " 50% done", " well -- maybe", " ok"]:
+            self.assertIsNone(log_cli.junk_shape(prose), prose)
+
+
 class CompletionLogTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -78,6 +89,17 @@ class CompletionLogTests(unittest.TestCase):
         out = self.run_script("stats")
         self.assertIn("Latency ms: median", out)
         self.assertIn("Prompt rebuilt from scratch", out)
+        self.assertIn("Suggestions with a junk shape: 0 of 3", out)
+
+    def test_stats_counts_suggestions_with_junk_shapes(self):
+        log = pathlib.Path(self.log)
+        junk = record("dddd4444", "Done. Next", None, shown=" ----- END RAW PROMPT INPUT", saved=False)
+        (log / "recent" / "d.json").write_text(json.dumps(junk))
+        out = self.run_script("stats")
+        self.assertIn("Suggestions with a junk shape: 1 of 4", out)
+        self.assertIn("separator run (1 shown)", out)
+        self.assertIn("dddd4444 Mail", out)
+
 
     def test_corpus_scores_the_typed_continuation_and_passes_phrase_eval_validation(self):
         self.run_script("corpus", "--out", self.temp.name)

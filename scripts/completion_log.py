@@ -11,7 +11,9 @@ ctrl-opt-B.
   last [N]        Markdown of the N most recent completions (default 3), for pasting to an AI.
   stats           Where time and suggestions go in recent and saved completions: latency, how often the prompt was rebuilt and
                   why (screen text changed, typed text edited, new field), and why shown
-                  suggestions went away.
+                  suggestions went away. Then, over every stored completion, how many suggestions
+                  had a junk shape (`JUNK_SHAPES`: separator runs, shell prompts, Cotabby log lines,
+                  code fences), which screen text can put in front of the model.
   show ID         Markdown of one completion (an id prefix is enough).
   corpus          phrase_eval corpora (one per language) whose reference is what the user typed
                   next, from kept and saved completions (or every completion with --all):
@@ -145,6 +147,37 @@ def stats(records):
     for reason, count in collections.Counter(r["outcome"]["hiddenBy"] for r in gone).most_common():
         quick = sum(1 for r in gone if r["outcome"]["hiddenBy"] == reason and (r["outcome"].get("visibleMilliseconds") or 0) < 500)
         lines.append(f"  {count:3d}  {reason} ({quick} within 0.5 s)")
+    return "\n".join(lines)
+
+
+# Shapes a suggestion should almost never have in prose, which raw screen text could teach the model:
+# counted by `stats` so a filter on the suggestion is built only if they turn up.
+JUNK_SHAPES = {
+    "separator run": re.compile(r"([-=_*~#])\1{2,}"),
+    "shell prompt": re.compile(r"(^|\n)\s*(\$|%|>>>|❯) "),
+    "Cotabby log line": re.compile(r"\[Suggestion |BEGIN RAW|END RAW|\bstage=\w"),
+    "code fence": re.compile(r"```"),
+}
+
+
+def junk_shape(text):
+    """The first junk shape in `text`, or None."""
+    return next((name for name, pattern in JUNK_SHAPES.items() if pattern.search(text or "")), None)
+
+
+def junk_report(records):
+    """How many suggestions (raw model output) had a junk shape, with a few examples each."""
+    hits = collections.defaultdict(list)
+    for record in sorted(records, key=lambda r: r["createdAt"], reverse=True):
+        shape = junk_shape(record["output"].get("raw"))
+        if shape:
+            hits[shape].append(record)
+    lines = [f"Suggestions with a junk shape: {sum(map(len, hits.values()))} of {len(records)} stored completions"]
+    for shape, found in sorted(hits.items(), key=lambda item: -len(item[1])):
+        shown = sum(1 for r in found if r["output"].get("shown"))
+        lines.append(f"  {len(found):3d}  {shape} ({shown} shown)")
+        for record in found[:3]:
+            lines.append(f"         {record['id'][:8]} {record['applicationName']}: {record['output'].get('raw')!r}")
     return "\n".join(lines)
 
 
@@ -396,6 +429,7 @@ def main():
         print("\n\n".join(markdown(r) for r in load(args.log)[: args.count]))
     elif args.command == "stats":
         print(stats(load(args.log, ("recent", "saved"))))
+        print(junk_report(load(args.log)))
     elif args.command == "show":
         matches = [r for r in load(args.log) if r["id"].startswith(args.id)]
         print(markdown(matches[0]) if matches else f"No completion with id {args.id}")
