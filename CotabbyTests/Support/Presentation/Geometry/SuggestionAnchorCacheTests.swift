@@ -114,4 +114,21 @@ final class SuggestionAnchorCacheTests: XCTestCase {
         cache.record(identityKey: 1, precedingText: "Hi", fullText: " there friend")
         XCTAssertEqual(cache.remainder(identityKey: 1, precedingText: "Hi th"), "ere friend")
     }
+
+    /// A suggestion recorded with its decode state is restored with it, so the restored ghost can
+    /// be refilled from the model's own last token instead of running dry after its few words.
+    func testRestoreReturnsTheContinuationRecordedWithTheSuggestion() throws {
+        var cache = makeCache()
+        let continuation = SuggestionContinuation(
+            generation: GenerationContinuation(id: UUID(), promptTokens: [1, 2], outputTokens: [3], outputBytes: Array(" world again".utf8)),
+            request: CotabbyTestFixtures.suggestionRequest(), normalizedText: " world again"
+        )
+        cache.record(identityKey: 1, precedingText: "Hello", fullText: " world again", continuation: continuation)
+        cache.record(identityKey: 1, precedingText: "Bye", fullText: " for now")
+
+        let restored = try XCTUnwrap(cache.restore(identityKey: 1, precedingText: "Hello wo"))
+        XCTAssertEqual(restored.remainder, "rld again")
+        XCTAssertEqual(restored.continuation, continuation)
+        XCTAssertNil(cache.restore(identityKey: 1, precedingText: "Bye f")?.continuation)
+    }
 }

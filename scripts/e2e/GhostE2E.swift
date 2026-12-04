@@ -167,7 +167,9 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
             guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                   let time = object["t"] as? Double
             else { continue }
-            presentations.append(GhostPresentation(time: time, text: object["text"] as? String))
+            presentations.append(GhostPresentation(
+                time: time, text: object["text"] as? String, ends: object["ends"] as? Bool ?? false
+            ))
         }
     }
 
@@ -200,7 +202,9 @@ final class GhostE2EDriver: NSObject, NSApplicationDelegate, GhostTypingSurface 
         let units = Array(text.utf16)
         for isDown in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { continue }
-            if shift { event.flags.insert(.maskShift) }
+            // Set, not added to: an event from the HID source starts with whatever modifiers that
+            // source last saw, and a stray one makes Tab no longer match the accept key.
+            event.flags = shift ? .maskShift : []
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             event.post(tap: .cghidEventTap)
             if isDown { try? await Task.sleep(nanoseconds: 12_000_000) }

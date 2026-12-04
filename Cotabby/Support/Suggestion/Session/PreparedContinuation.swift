@@ -27,6 +27,10 @@ struct PreparedContinuation {
     let sourceSession: ActiveSuggestionSession
     private(set) var commitment: Commitment = .sourceVisible
     private(set) var answer: Answer = .running
+    /// The ready answer's tokens and how the model can keep decoding after it, when its decode ran
+    /// to the budget: attached, the continuation is then refilled like any open suggestion.
+    private(set) var modelTokens: [GenerationTrace.Token] = []
+    private(set) var continuation: SuggestionContinuation?
 
     init(plan: SuggestionContinuationPlan, sourceSession: ActiveSuggestionSession) {
         self.plan = plan
@@ -75,7 +79,11 @@ struct PreparedContinuation {
         }
     }
 
-    mutating func receive(text: String, latency: TimeInterval) {
+    mutating func receive(
+        text: String, latency: TimeInterval, modelTokens: [GenerationTrace.Token] = [], continuation: SuggestionContinuation? = nil
+    ) {
         answer = .ready(text: text, latency: latency)
+        self.modelTokens = modelTokens
+        self.continuation = continuation
     }
 }

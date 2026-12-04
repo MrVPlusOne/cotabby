@@ -37,6 +37,9 @@ struct SuggestionResult: Equatable, Sendable {
     var resumedInPlace = false
     /// When the first complete word was decoded (llama engine, streamed requests).
     var firstWordLatency: TimeInterval?
+    /// True for a phrase from the user's typing history (`TypingHistoryPhraseEngine`). It ends
+    /// where that history did, so the model's words after it are prepared to keep the ghost going.
+    var isHistoryPhrase = false
 
     // This immutable Sendable value is also constructed by pure candidate-reconciliation rules.
     // Construction needs no UI actor; engine delivery and presentation remain main-actor owned.

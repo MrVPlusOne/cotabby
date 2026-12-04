@@ -46,7 +46,8 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
                 streamSuggestionsWhileGenerating: environment["COTABBY_GHOST_E2E_STREAM"] == "1",
                 predictAheadWhileTyping: true
             ),
-            generationEngine: engine
+            // The app answers from typing history before the model, as it does in the user's app.
+            generationEngine: TypingHistoryPhraseEngine(wrapping: engine, history: ScenarioHistory(), engineKind: { .llamaOpenSource })
         ))
         // The menu's certainty cutoff, off unless asked for (the user has it off).
         rig.coordinator.userDefaults.set(
@@ -68,6 +69,17 @@ final class GhostTypingEndToEndTests: SuggestionCoordinatorRigTestCase {
             try engine.lines.joined(separator: "\n").write(toFile: outputPath + ".generations.txt", atomically: true, encoding: .utf8)
         }
         XCTAssertTrue(report.passed, report.summary)
+    }
+}
+
+/// Typing history that knows how one of the scenario's sentences goes on, the way the user's own history
+/// answered "me try to type" after "Ok let " in the keyboard run.
+@MainActor
+private final class ScenarioHistory: SuggestionHistoryProviding {
+    func historyExamples(for context: FocusedInputContext, engine: SuggestionEngineKind) -> [String] { [] }
+
+    func phraseContinuation(for request: SuggestionRequest, engine: SuggestionEngineKind) -> String? {
+        request.context.precedingText.hasSuffix("Ok let ") ? "me try to type" : nil
     }
 }
 
@@ -141,7 +153,9 @@ final class SimulatedGhostField: GhostTypingSurface {
         let coordinatorHandler = rig.overlayController.onStateChange
         rig.overlayController.onStateChange = { [weak self] state in
             if case .visible(let text, _, _) = state {
-                self?.presentations.append(GhostPresentation(time: Date().timeIntervalSince1970, text: text))
+                self?.presentations.append(GhostPresentation(
+                    time: Date().timeIntervalSince1970, text: text, ends: rig.coordinator.shownSuggestionEnds
+                ))
             } else {
                 self?.presentations.append(GhostPresentation(time: Date().timeIntervalSince1970, text: nil))
             }

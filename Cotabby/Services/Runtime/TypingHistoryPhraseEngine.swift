@@ -49,13 +49,15 @@ final class TypingHistoryPhraseEngine: SuggestionGenerating {
             )
             // The phrase is the user's own text, character for character, including the leading
             // space, so the ghost renders it exactly instead of re-deciding the word boundary.
-            return SuggestionResult(
+            var result = SuggestionResult(
                 generation: request.generation,
                 rawText: phrase,
                 text: phrase,
                 latency: ProcessInfo.processInfo.systemUptime - started,
                 spacingIsExact: true
             )
+            result.isHistoryPhrase = true
+            return result
         }
         return try await base.generateSuggestion(for: request, onPartial: onPartial)
     }

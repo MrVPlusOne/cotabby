@@ -174,10 +174,25 @@ extension SuggestionCoordinator {
     private func restoreSuggestionFromAnchorCache(context: FocusedInputContext, workID: UInt64) -> Bool {
         guard !userDefaults.bool(forKey: Self.anchorReuseDisabledDefaultsKey) else { return false }
         guard context.selection.length == 0, !context.isSecure else { return false }
-        guard let remainder = suggestionAnchorCache.remainder(
+        guard let (remainder, continuation) = suggestionAnchorCache.restore(
             identityKey: context.suggestionSessionIdentityKey,
             precedingText: context.precedingText
         ), !remainder.isEmpty else { return false }
+        // The cached suggestion is the one already on screen at this caret (a prediction scheduled
+        // right after it was shown): keep that session. Replacing it with its cached text dropped
+        // the words being prepared or attached behind it, so a history phrase ran dry after a few
+        // words (the ghost end-to-end test, Dec 4).
+        if let active = interactionState.activeSession, !active.kind.isCorrection,
+           active.baseContext.suggestionSessionIdentityKey == context.suggestionSessionIdentityKey,
+           context.precedingText == active.baseContext.precedingText + active.fullText.prefix(active.consumedCharacterCount),
+           active.fullText.dropFirst(active.consumedCharacterCount).hasPrefix(remainder) {
+            state = .ready
+            // Scheduling this prediction cancelled any words being prepared behind a history phrase.
+            if active.fullText == historyPhraseText, let raw = focusModel.snapshot.context {
+                prepareContinuation(after: active, rawContext: raw, followsPhrase: true)
+            }
+            return true
+        }
 
         // Same display guards `apply` enforces on a fresh result. The remainder is a suffix of a
         // suggestion that already passed the normalizer and seam guard for this exact text path,
@@ -203,8 +218,14 @@ extension SuggestionCoordinator {
         let text = remainder
         lastAcceptedTail = nil
         latestGenerationNumber = context.generation
+        cancelRefill()
         let session = startCompletionSession(prediction: text, visibleText: visibleText,
-            context: context, latency: 0, isFinal: true, wordEndingOnly: wordEndingOnly)
+            context: context, latency: 0, isFinal: true, wordEndingOnly: wordEndingOnly,
+            reachedTokenLimit: continuation != nil)
+        // Restored with its decode state, the suggestion refills from the model's own last token
+        // like the original; restored without it, the few words it had ran dry and the ghost
+        // shrank to one word before a new request (the ghost end-to-end test, Dec 4).
+        if session.isOpen, let continuation { refillSource = (session.fullText, continuation) }
         state = .ready
         presentSessionOverlay(session, context: context)
         logStage(
@@ -380,6 +401,13 @@ extension SuggestionCoordinator {
     func isAwaitingExtension(_ session: ActiveSuggestionSession) -> Bool {
         if let workID = streamedSessionWorkID, workController.isCurrent(workID) { return true }
         return session.isOpen && refillSource?.fullText == session.fullText
+    }
+
+    /// True when nothing more of the active suggestion is coming: no stream, refill or prepared
+    /// following words can add to it, so what it shows is where it ends (the model stopped there).
+    var shownSuggestionEnds: Bool {
+        guard let session = interactionState.activeSession else { return true }
+        return !isAwaitingExtension(session) && preparedContinuation == nil
     }
 
     /// Holds a used-up session for the rest of its suggestion: the ghost hides, the accept key
@@ -1180,7 +1208,8 @@ extension SuggestionCoordinator {
         suggestionAnchorCache.record(
             identityKey: liveContext.suggestionSessionIdentityKey,
             precedingText: liveContext.precedingText,
-            fullText: session.fullText
+            fullText: session.fullText,
+            continuation: refillSource?.fullText == session.fullText ? refillSource?.continuation : nil
         )
         state = .ready
 
@@ -1197,7 +1226,8 @@ extension SuggestionCoordinator {
         // If the user pressed Tab while this continuation was still regenerating, accept its first
         // word now so rapid Tabbing keeps inserting words across the exhaustion boundary instead of
         // stalling once the previous suggestion ran out. No-op when nothing was queued.
-        prepareContinuation(after: session, rawContext: rawContext)
+        historyPhraseText = result.isHistoryPhrase ? session.fullText : nil
+        prepareContinuation(after: session, rawContext: rawContext, followsPhrase: result.isHistoryPhrase)
         flushQueuedPostExhaustionAcceptIfNeeded()
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 
 /// Prepares one next-word continuation while a local word ending or correction is visible.
 /// The coordinator owns this short-lived work because it must coordinate the engine, permission
@@ -9,9 +10,14 @@ extension SuggestionCoordinator {
         preparedContinuation = nil
     }
 
-    /// Only terminal word endings need another request. A model-provided phrase stays in its
-    /// original session; prefetch never replaces those words with a different model guess.
-    func prepareContinuation(after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot) {
+    /// Only terminal word endings and history phrases need another request. A model-provided
+    /// phrase stays in its original session; prefetch never replaces those words with a different
+    /// model guess. A phrase from typing history (`followsPhrase`) ends where the history did and
+    /// cannot be refilled, so without the model's words after it the ghost shrank to one word as the
+    /// user took it, then went blank for a new request (the ghost end-to-end test, Dec 4).
+    func prepareContinuation(
+        after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot, followsPhrase: Bool = false
+    ) {
         // Uncommitted lookahead is new work, so keep it on-device. The coordinator intentionally
         // has no endpoint URL; allowing all configured endpoints here would also send hypothetical
         // corrections to hosted servers. Their already-returned phrases still use the same buffer.
@@ -20,19 +26,25 @@ extension SuggestionCoordinator {
         guard settingsSnapshot.selectedEngine != .openAICompatible,
               !userDefaults.bool(forKey: Self.speculativePrefetchDisabledDefaultsKey),
               !isAwaitingExtension(session),
-              currentDisabledReason(focusSnapshot: focusModel.snapshot) == nil else { return }
-        let plan: SuggestionContinuationPlan?
-        if case let .correction(typo) = session.kind {
-            plan = TypoCorrectionReplacementPlanner.plan(precedingText: rawContext.precedingText,
-                expectedTypo: typo, correctedWord: session.fullText, requiresTrailingSpace: false)
-                .flatMap { SuggestionContinuationPlan.correcting($0, in: rawContext) }
-        } else {
-            guard session.consumedCharacterCount == 0,
-                  CaretWordContext.unfinishedWord(in: rawContext.precedingText) != nil,
-                  !session.fullText.contains(where: { $0.isWhitespace }) else { return }
-            plan = SuggestionContinuationPlan.completing(session.fullText, in: rawContext)
+              currentDisabledReason(focusSnapshot: focusModel.snapshot) == nil else {
+            if followsPhrase {
+                CotabbyLogger.suggestion.debug("Skipped the following words of a history phrase", metadata: [
+                    "stage": .string("continuation-skipped"), "awaiting": .stringConvertible(isAwaitingExtension(session))
+                ])
+            }
+            return
         }
-        guard let plan else { return }
+        guard let plan = continuationPlan(after: session, rawContext: rawContext, followsPhrase: followsPhrase) else {
+            if followsPhrase {
+                CotabbyLogger.suggestion.debug("No plan for the following words of a history phrase", metadata: [
+                    "stage": .string("continuation-skipped"), "consumed": .stringConvertible(session.consumedCharacterCount)
+                ])
+            }
+            return
+        }
+        CotabbyLogger.suggestion.debug("Preparing the following words", metadata: [
+            "stage": .string("continuation-prepare"), "follows_phrase": .stringConvertible(followsPhrase)
+        ])
         cancelPreparedContinuation()
         preparedContinuation = PreparedContinuation(plan: plan, sourceSession: session)
 
@@ -57,7 +69,8 @@ extension SuggestionCoordinator {
                     return
                 }
                 self.preparedContinuation?.receive(
-                    text: plan.continuation(from: result.text), latency: result.latency
+                    text: plan.continuation(from: result.text), latency: result.latency, modelTokens: result.tokens,
+                    continuation: result.reachedTokenLimit ? result.continuation : nil
                 )
                 self.attachPreparedContinuationOrAwaitPublication()
             } catch {
@@ -65,6 +78,26 @@ extension SuggestionCoordinator {
                 self.finishUnavailableContinuation()
             }
         }
+    }
+
+    /// The text the following words would come after: the corrected word, a history phrase, or a
+    /// lone word ending still untouched; nil for anything else.
+    private func continuationPlan(
+        after session: ActiveSuggestionSession, rawContext: FocusedInputSnapshot, followsPhrase: Bool
+    ) -> SuggestionContinuationPlan? {
+        if case let .correction(typo) = session.kind {
+            return TypoCorrectionReplacementPlanner.plan(precedingText: rawContext.precedingText,
+                expectedTypo: typo, correctedWord: session.fullText, requiresTrailingSpace: false)
+                .flatMap { SuggestionContinuationPlan.correcting($0, in: rawContext) }
+        }
+        // A phrase may already be partly typed through; its words follow what is left of it.
+        if followsPhrase {
+            return SuggestionContinuationPlan.completing(String(session.fullText.dropFirst(session.consumedCharacterCount)), in: rawContext)
+        }
+        guard session.consumedCharacterCount == 0,
+              CaretWordContext.unfinishedWord(in: rawContext.precedingText) != nil,
+              !session.fullText.contains(where: { $0.isWhitespace }) else { return nil }
+        return SuggestionContinuationPlan.completing(session.fullText, in: rawContext)
     }
 
     /// Acceptance changes which text we expect next, but does not restart the prepared request.
@@ -89,10 +122,28 @@ extension SuggestionCoordinator {
                   raw.selection.length == 0, !raw.isSecure,
                   raw.precedingText.hasPrefix(active.baseContext.precedingText),
                   active.fullText.hasPrefix(String(raw.precedingText.dropFirst(active.baseContext.precedingText.count)))
-            else { cancelPreparedContinuation(); return }
+            else {
+                CotabbyLogger.suggestion.debug("Dropped prepared following words: the field moved on",
+                                               metadata: ["stage": .string("continuation-dropped")])
+                cancelPreparedContinuation()
+                return
+            }
             let previousText = active.remainingText
-            guard let extended = interactionState.extendPrediction(
-                fullText: active.fullText + text, expectedSession: active) else { return }
+            // With the model's decode state the attached words stay open and are refilled from the
+            // model's own last token like any suggestion; without it they end the buffer.
+            let extended: ActiveSuggestionSession?
+            if let continuation = prepared.continuation {
+                extended = interactionState.appendRefill(
+                    text, tokens: SuggestionToken.spans(for: text, from: prepared.modelTokens), isOpen: true, to: active
+                )
+                if let extended {
+                    refillSource = (extended.fullText, continuation)
+                    refillIfRunningLow(extended)
+                }
+            } else {
+                extended = interactionState.extendPrediction(fullText: active.fullText + text, expectedSession: active)
+            }
+            guard let extended else { return }
             cancelPreparedContinuation()
             // The first word remains the visible acceptance boundary until the user finishes it.
             // Usually only the hidden buffer changed, so avoid an unnecessary overlay re-layout.
@@ -152,6 +203,7 @@ extension SuggestionCoordinator {
     }
 
     private func finishUnavailableContinuation() {
+        CotabbyLogger.suggestion.debug("No usable following words", metadata: ["stage": .string("continuation-unavailable")])
         let shouldRefresh = preparedContinuation?.isCommitted == true
         // An owned request saw its target publish, so a different edit now is published text too;
         // waiting for yet another change would end at the correction timeout with no prediction.

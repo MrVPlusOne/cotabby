@@ -134,6 +134,9 @@ final class SuggestionCoordinator: ObservableObject {
     /// Where the active suggestion's decode stopped, with the buffer it produced; a refill
     /// continues it only while the session's buffer is still exactly that text.
     var refillSource: (fullText: String, continuation: SuggestionContinuation)?
+    /// The buffer of the last suggestion answered from typing history, whose following words come
+    /// from a separate model request (`prepareContinuation(after:rawContext:followsPhrase:)`).
+    var historyPhraseText: String?
     /// The work whose streamed first word is the active session, until its final result arrives.
     /// Typing that matches that word keeps the work running, and the final result then extends
     /// the session in place (`extendStreamedSession`) instead of being dropped as stale.
@@ -331,7 +334,7 @@ final class SuggestionCoordinator: ObservableObject {
         overlayController.onStateChange = { [weak self] state in
             guard let self else { return }
             self.overlayState = state
-            GhostTrace.record(state)
+            GhostTrace.record(state, endsSuggestion: self.shownSuggestionEnds)
             // Only sit in the synchronous keystroke critical path while a suggestion is actually
             // visible. With the overlay hidden, Cotabby observes via a listen-only tap that does
             // not gate event delivery to other apps (issue #328).

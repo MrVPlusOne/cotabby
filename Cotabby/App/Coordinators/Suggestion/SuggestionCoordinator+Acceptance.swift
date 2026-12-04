@@ -734,12 +734,13 @@ extension SuggestionCoordinator {
     ) {
         CotabbyLogger.suggestion.debug("Invalidating active suggestion: \(reason)")
         // The dying session is exactly what a backspace-rollback wants restored a moment later;
-        // remember it (string-only) before the state is torn down.
+        // remember it, with its decode state, before the state is torn down.
         if let session = interactionState.activeSession, !session.kind.isCorrection {
             suggestionAnchorCache.record(
                 identityKey: session.baseContext.suggestionSessionIdentityKey,
                 precedingText: session.baseContext.precedingText,
-                fullText: session.fullText
+                fullText: session.fullText,
+                continuation: session.isOpen && refillSource?.fullText == session.fullText ? refillSource?.continuation : nil
             )
         }
         cancelPredictionWork()

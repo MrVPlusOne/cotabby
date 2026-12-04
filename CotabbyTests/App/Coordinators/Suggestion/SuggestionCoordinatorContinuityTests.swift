@@ -219,6 +219,69 @@ final class SuggestionCoordinatorContinuityTests: SuggestionCoordinatorRigTestCa
         XCTAssertEqual(rig.engine.requests.count, 1, "the refill continues the suggestion; nothing is asked again")
     }
 
+    /// A phrase from typing history ends where the history did. The model's words after it are
+    /// prepared and attached behind it, open, so the ghost is refilled like a model suggestion as
+    /// the user takes the phrase instead of shrinking to its last word and going blank.
+    func testHistoryPhraseGetsTheModelsWordsAfterItAsAnOpenBuffer() async {
+        await assertHistoryPhraseGetsTheModelsWordsAfterIt(reschedulingOnceShown: false)
+    }
+
+    /// A prediction scheduled right after the phrase showed (a late host publish does this) finds
+    /// the same phrase in the suggestion cache. It keeps the session on screen and prepares the
+    /// following words again; re-showing the cached text instead dropped them, and the phrase ran
+    /// dry after a few words (the ghost keyboard test, Dec 4).
+    func testPredictionRightAfterAHistoryPhraseKeepsItAndItsFollowingWords() async {
+        await assertHistoryPhraseGetsTheModelsWordsAfterIt(reschedulingOnceShown: true)
+    }
+
+    private func assertHistoryPhraseGetsTheModelsWordsAfterIt(reschedulingOnceShown: Bool) async {
+        let rig = retained(makeCoordinatorRig(
+            snapshot: CotabbyTestFixtures.focusedInputSnapshot(precedingText: "Ok let me "),
+            settingsSnapshot: CotabbyTestFixtures.settingsSnapshot(suggestionTokenLimit: 6, debounceMilliseconds: 1)
+        ))
+        // The model's words are held until the prediction below has run, as a real decode takes
+        // longer than the host's late publish.
+        let hold = Hold(released: !reschedulingOnceShown)
+        rig.engine.resultProvider = { request in
+            guard request.prefixText.hasSuffix("type ") else {
+                var phrase = SuggestionResult(generation: request.generation, rawText: "try to type", text: "try to type", latency: 0.001)
+                phrase.isHistoryPhrase = true
+                return phrase
+            }
+            while !hold.released { try? await Task.sleep(nanoseconds: 2_000_000) }
+            let text = "a few words here"
+            var result = SuggestionResult(generation: request.generation, rawText: text, text: text, latency: 0.01)
+            result.tokens = ["a", " few", " words", " here"].map { GenerationTrace.Token(text: $0, probability: 1) }
+            result.reachedTokenLimit = true
+            result.continuation = Self.continuation(of: request, text: text)
+            return result
+        }
+        rig.engine.continuationProvider = { continuation, _ in
+            SuggestionResult(generation: continuation.request.generation, rawText: "a few words here and more",
+                             text: " and more", latency: 0.01)
+        }
+
+        rig.coordinator.schedulePrediction()
+        if reschedulingOnceShown {
+            await waitUntil { rig.interactionState.activeSession?.fullText == "try to type" && rig.engine.requests.count == 2 }
+            rig.coordinator.schedulePrediction()
+            await waitUntil { rig.engine.requests.count >= 3 }
+            hold.released = true
+        }
+        // Attached open, the model's words are refilled from its own decode at once: the estimated
+        // phrase plus four tokens leave less than a decode ahead of the caret.
+        await waitUntil { rig.interactionState.activeSession?.fullText == "try to type a few words here and more" }
+        XCTAssertEqual(rig.engine.requests.first?.prefixText, "Ok let me ")
+        XCTAssertEqual(rig.engine.requests.last?.prefixText, "Ok let me try to type ")
+        XCTAssertEqual(rig.engine.continuations.map(\.request.prefixText), ["Ok let me try to type "])
+    }
+
+    @MainActor
+    private final class Hold {
+        var released: Bool
+        init(released: Bool) { self.released = released }
+    }
+
     private static func continuation(of request: SuggestionRequest, text: String) -> SuggestionContinuation {
         SuggestionContinuation(
             generation: GenerationContinuation(id: UUID(), promptTokens: [], outputTokens: [], outputBytes: Array(text.utf8)),

@@ -8,9 +8,12 @@ nonisolated struct SuggestionAnchor: Equatable {
     let prefixTail: String
     /// The full normalized suggestion that was shown.
     let fullText: String
+    /// How the model can keep decoding after `fullText`, when its buffer was open: a restored
+    /// suggestion is then refilled like the original instead of running dry after a few words.
+    var continuation: SuggestionContinuation?
 }
 
-/// Bounded, string-only memory of recent suggestions so common editing moments can re-show a
+/// Bounded memory of recent suggestions so common editing moments can re-show a
 /// known-good suggestion instantly instead of paying debounce plus a full model round-trip:
 ///
 /// - **Backspace rollback**: deleting a typo restores the caret to a position a cached suggestion
@@ -48,14 +51,20 @@ nonisolated struct SuggestionAnchorCache {
 
     /// Remembers one suggestion. The newest entry wins ties and duplicates are replaced, so a
     /// regenerated identical suggestion refreshes its expiry instead of crowding the cache.
-    mutating func record(identityKey: UInt64, precedingText: String, fullText: String) {
+    mutating func record(
+        identityKey: UInt64, precedingText: String, fullText: String, continuation: SuggestionContinuation? = nil
+    ) {
         guard !fullText.isEmpty else { return }
         let anchor = SuggestionAnchor(
             identityKey: identityKey,
             prefixTail: Self.tail(of: precedingText),
-            fullText: fullText
+            fullText: fullText,
+            continuation: continuation
         )
-        entries.removeAll { $0.anchor == anchor }
+        entries.removeAll {
+            $0.anchor.identityKey == anchor.identityKey && $0.anchor.prefixTail == anchor.prefixTail
+                && $0.anchor.fullText == anchor.fullText
+        }
         entries.append(Entry(anchor: anchor, recordedAt: now()))
         if entries.count > Self.capacity {
             entries.removeFirst(entries.count - Self.capacity)
@@ -64,6 +73,7 @@ nonisolated struct SuggestionAnchorCache {
 
     private struct Match {
         let remainder: String
+        let continuation: SuggestionContinuation?
         let consumed: Int
         let recordedAt: Date
 
@@ -78,6 +88,11 @@ nonisolated struct SuggestionAnchorCache {
     /// text, or nil. Longest consumed prefix wins when several anchors match, so the restore
     /// resumes from exactly where the user is rather than re-showing already-typed words.
     mutating func remainder(identityKey: UInt64, precedingText: String) -> String? {
+        restore(identityKey: identityKey, precedingText: precedingText)?.remainder
+    }
+
+    /// `remainder` together with the continuation its suggestion was recorded with, if any.
+    mutating func restore(identityKey: UInt64, precedingText: String) -> (remainder: String, continuation: SuggestionContinuation?)? {
         pruneExpired()
         let liveTail = Self.tail(of: precedingText)
 
@@ -90,6 +105,7 @@ nonisolated struct SuggestionAnchorCache {
             ) else { continue }
             let match = Match(
                 remainder: String(entry.anchor.fullText.dropFirst(consumed)),
+                continuation: entry.anchor.continuation,
                 consumed: consumed,
                 recordedAt: entry.recordedAt
             )
@@ -97,7 +113,7 @@ nonisolated struct SuggestionAnchorCache {
                 best = match
             }
         }
-        return best?.remainder
+        return best.map { ($0.remainder, $0.continuation) }
     }
 
     /// `k` such that liveTail == anchorTail + fullText.prefix(k) (tail-bounded comparison), with

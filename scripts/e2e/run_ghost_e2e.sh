@@ -57,7 +57,8 @@ fi
 restart_cotabby() {
     pkill -x 'Cotabby Dev' || true
     while pgrep -x 'Cotabby Dev' >/dev/null; do sleep 0.2; done
-    open "$@" "$app"
+    # Launch Services can refuse a relaunch that follows a quit too closely (-600); retry once.
+    open "$@" || { sleep 1; open "$@"; }
 }
 
 trace="$out/ghost-trace.jsonl"
@@ -66,13 +67,13 @@ report="$out/report.json"
 rm -f "$report"
 launch_args=()
 [[ "${GHOST_E2E_DEBUG:-}" == 1 ]] && launch_args=(--args -cotabby-debug)
-restart_cotabby --env COTABBY_GHOST_TRACE="$trace" ${launch_args[@]+"${launch_args[@]}"}
-trap 'restart_cotabby' EXIT
+restart_cotabby --env COTABBY_GHOST_TRACE="$trace" "$app" ${launch_args[@]+"${launch_args[@]}"}
+trap 'restart_cotabby "$app"' EXIT
 sleep 3
 
 open -W -n --env GHOST_E2E_TRACE="$trace" --env GHOST_E2E_REPORT="$report" \
     ${GHOST_E2E_PHRASES:+--env GHOST_E2E_PHRASES="$GHOST_E2E_PHRASES"} "$e2e_app"
 
 [[ -f "$report" ]] || { echo "The test app wrote no report" >&2; exit 1; }
-cat "$report.txt"
+cat "$report.txt"; echo
 grep -q '"passed" : true' "$report"

@@ -16,6 +16,8 @@ import Foundation
 struct GhostPresentation {
     let time: Double
     let text: String?
+    /// True when nothing more of the suggestion was coming: the model ended it there.
+    var ends = false
 }
 
 /// A field someone types into with Cotabby's ghost beside it.
@@ -37,6 +39,8 @@ struct GhostTypingReport: Encodable {
         let label: String
         let textBeforeCaret: String
         let ghost: String?
+        /// The model ended the suggestion there; a short ghost is then its whole answer.
+        let ghostEnds: Bool
         /// From the last key to the first ghost shown after it.
         let firstGhostMilliseconds: Double?
     }
@@ -60,6 +64,7 @@ struct GhostTypingReport: Encodable {
             let latency = checkpoint.firstGhostMilliseconds.map { String(format: "%5.0f ms", $0) } ?? "        "
             return "\(checkpoint.label.padding(toLength: 26, withPad: " ", startingAt: 0)) \(latency)  "
                 + "…\(checkpoint.textBeforeCaret.suffix(30).debugDescription) -> \(checkpoint.ghost?.debugDescription ?? "nil")"
+                + (checkpoint.ghostEnds ? " (ends)" : "")
         }
         let tabs = steps.filter { $0.kind == "tab" }.count
         lines.append("\(checkpoints.count) checks, \(steps.count - tabs) typed-through keys, \(tabs) Tabs")
@@ -81,37 +86,39 @@ final class GhostTypingScenario {
     on the welcome screen and make sure the analytics events fire correctly.
     """
 
-    /// Each phrase is typed, then the ghost is checked, typed through for one word, and accepted
-    /// three times with Tab; the next phrase then diverges from whatever was shown. The phrases stop
-    /// mid-word and at word ends, where the one-word ghost was reported.
-    static let phrases = [
-        "Ok let me t",
-        "I think we should move the review to next w",
-        "Can you take a look at the",
-        "It might be worth trying a bit diff",
-        "Thanks for the quick rev",
-        "The main thing I am worried about is",
-        "Let me know if you have any quest",
-        "We can also sch"
+    /// What the scenario writes, one sentence after another, as a person would: it types a sentence
+    /// up to the `|`, checks the ghost there (mid-word or at a word end, where the one-word ghost was
+    /// reported), then finishes the sentence. Wherever the ghost offers the sentence's next word it
+    /// takes it, by Tab and by typing it through in turn; wherever it offers something else it types
+    /// its own next word and checks the ghost that follows. The field therefore always holds these
+    /// sentences, whatever the model suggested, so later suggestions read coherent text.
+    static let sentences = [
+        "Ok let me t|ry to type a few sentences to see how the suggestions feel.",
+        "I think we should move the review to next w|eek so the team has more time.",
+        "Can you take a look at the| welcome screen copy before Friday?",
+        "It might be worth trying a bit diff|erent wording for the main button.",
+        "Thanks for the quick rev|iew, I will update the draft tonight.",
+        "The main thing I am worried about is| the analytics events on the last step.",
+        "Let me know if you have any quest|ions about the plan.",
+        "We can also sch|edule a quick call tomorrow to go over the details."
     ]
 
     private let surface: GhostTypingSurface
-    private let phrases: [String]
+    private let sentences: [String]
     private let typingInterval: Double
     private var report = GhostTypingReport()
     private var lastKeyTime = 0.0
 
     init(surface: GhostTypingSurface, phraseLimit: Int? = nil, typingInterval: Double = 0.09) {
         self.surface = surface
-        phrases = Array(Self.phrases.prefix(phraseLimit ?? Self.phrases.count))
+        sentences = Array(Self.sentences.prefix(phraseLimit ?? Self.sentences.count))
         self.typingInterval = typingInterval
     }
 
     func run() async -> GhostTypingReport {
         do {
-            try await warmUp()
-            for (index, phrase) in phrases.enumerated() {
-                try await cycle(phrase, index: index)
+            for (index, sentence) in sentences.enumerated() {
+                try await write(sentence, index: index)
             }
         } catch {
             report.aborted = "\(error)"
@@ -124,28 +131,41 @@ final class GhostTypingScenario {
 
     // MARK: Scenario
 
-    /// The model may still be loading; nothing is checked until a ghost has appeared once.
-    private func warmUp() async throws {
-        try await type(" Also")
-        let deadline = now() + 90
-        while now() < deadline {
-            surface.refresh()
-            if current != nil { return }
-            await pause(0.1)
+    private func write(_ sentence: String, index: Int) async throws {
+        let parts = sentence.split(separator: "|", maxSplits: 1).map(String.init)
+        let target = " " + parts.joined()
+        let start = surface.textBeforeCaret.count
+        try await type(" " + parts[0])
+        // The model may still be loading for the first sentence; nothing is checked before then.
+        if index == 0, await waitForGhost(timeout: 90) == nil { throw GhostTypingScenarioError.noGhost }
+        await checkpoint("sentence \(index + 1)")
+
+        var takesByTab = true
+        while true {
+            let written = String(surface.textBeforeCaret.dropFirst(start))
+            guard target.hasPrefix(written) else {
+                report.failures.append("The field left the sentence: \"…\(written.suffix(30))\" is not part of \"\(target)\"")
+                return
+            }
+            let rest = String(target.dropFirst(written.count))
+            guard !rest.isEmpty else { return }
+            let offered = Self.firstUnit(of: await settle(quiet: 0.3, timeout: 1.5) ?? "")
+            if !offered.trimmingCharacters(in: .whitespaces).isEmpty, rest.hasPrefix(offered) {
+                if takesByTab { try await acceptWithTab() } else { try await typeThrough(offered) }
+                takesByTab.toggle()
+            } else {
+                let word = Self.firstUnit(of: rest)
+                try await type(word)
+                await checkpoint("sentence \(index + 1), typed \"\(word.trimmingCharacters(in: .whitespaces))\"")
+            }
         }
-        throw GhostTypingScenarioError.noGhost
     }
 
-    private func cycle(_ phrase: String, index: Int) async throws {
-        try await type(" " + phrase)
-        await checkpoint("phrase \(index + 1)")
-        try await typeThroughFirstWord()
-        await checkpoint("phrase \(index + 1) typed through")
-        for _ in 0..<3 {
-            try await acceptWithTab()
-            await pause(0.35)
-        }
-        await checkpoint("phrase \(index + 1) after Tabs")
+    /// The first word of `text` with the spaces and punctuation that lead it, as Tab takes it.
+    private static func firstUnit(of text: String) -> String {
+        let lead = text.prefix { !$0.isLetter && !$0.isNumber }
+        let word = text.dropFirst(lead.count).prefix { !$0.isWhitespace }
+        return String(lead + word)
     }
 
     /// Reads the ghost once it has stopped changing and records it.
@@ -157,20 +177,21 @@ final class GhostTypingScenario {
             label: label,
             textBeforeCaret: String(surface.textBeforeCaret.suffix(60)),
             ghost: ghost,
+            ghostEnds: surface.presentations.last?.ends ?? false,
             firstGhostMilliseconds: firstGhost.map { ($0.time - lastKey) * 1000 }
         ))
     }
 
-    /// Types the ghost's leading characters up to the end of its first word, one key at a time, and
-    /// checks after each that the ghost still shows the rest of what it showed.
-    private func typeThroughFirstWord() async throws {
-        surface.refresh()
-        guard let shown = current else { return }
-        let leading = shown.prefix { $0 == " " }
-        let word = shown.dropFirst(leading.count).prefix { !$0.isWhitespace }
-        for character in leading + word {
+    /// Types `text`, which the ghost shows next, one key at a time, and checks after each that the
+    /// ghost still shows the rest of what it showed.
+    private func typeThrough(_ text: String) async throws {
+        for character in text {
             surface.refresh()
-            guard let before = current, before.first == character else { return }
+            guard let before = current, before.first == character else {
+                try await press(character)
+                await pause(typingInterval)
+                continue
+            }
             let count = surface.presentations.count
             try await press(character)
             await settleAfterKey(since: count)
@@ -222,7 +243,8 @@ final class GhostTypingScenario {
         }
     }
 
-    /// A settled ghost must exist and show more than one word, unless that word ends a sentence.
+    /// A settled ghost must exist and show more than one word, unless the model ended the suggestion
+    /// after that word (`GhostPresentation.ends`).
     private func evaluate() {
         for checkpoint in report.checkpoints {
             let at = "\(checkpoint.label), after \"…\(checkpoint.textBeforeCaret.suffix(30))\""
@@ -231,7 +253,7 @@ final class GhostTypingScenario {
                 continue
             }
             let words = ghost.split(whereSeparator: \.isWhitespace)
-            if words.count <= 1, !ghost.hasSuffix("."), !ghost.hasSuffix("?"), !ghost.hasSuffix("!") {
+            if words.count <= 1, !checkpoint.ghostEnds {
                 report.failures.append("One-word ghost \"\(ghost)\" at \(at)")
             }
         }
@@ -240,8 +262,9 @@ final class GhostTypingScenario {
 
     // MARK: Waiting on the ghost
 
-    /// Waits until the ghost has not changed for 0.6 s while showing text, or 3 s pass.
-    private func settle() async -> String? {
+    /// Waits until the ghost has not changed for `quiet` seconds while showing text, or `timeout`
+    /// seconds pass.
+    private func settle(quiet: Double = 0.6, timeout: Double = 3) async -> String? {
         let start = now()
         var seen = -1
         var changedAt = start
@@ -251,8 +274,8 @@ final class GhostTypingScenario {
                 seen = surface.presentations.count
                 changedAt = now()
             }
-            if current != nil, now() - changedAt >= 0.6 { return current }
-            if now() - start >= 3 { return current }
+            if current != nil, now() - changedAt >= quiet { return current }
+            if now() - start >= timeout { return current }
             await pause(0.02)
         }
     }
