@@ -46,10 +46,7 @@ struct CotabbyApp: App {
                 }
             )
         } label: {
-            MenuBarStatusLabelView(
-                suggestionCoordinator: appDelegate.suggestionCoordinator,
-                suggestionSettings: appDelegate.suggestionSettings
-            )
+            MenuBarStatusLabelView(suggestionSettings: appDelegate.suggestionSettings)
         }
         .menuBarExtraStyle(.window)
         // The app menu is only on screen while Settings makes Cotabby `.regular`

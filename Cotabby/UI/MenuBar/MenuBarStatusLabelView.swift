@@ -3,12 +3,12 @@ import SwiftUI
 /// File overview:
 /// Renders the tiny always-visible menu-bar label. This view stays intentionally separate from
 /// the larger menu content so the menu-bar extra can stay minimal even as the panel layout evolves.
+/// The accepted-word count no longer shows here (Jiayi, Dec 4: menu bar space is precious); it is
+/// in Settings > Performance.
 ///
 /// This label lives in its own view because `MenuBarExtra` does not automatically observe
-/// plain properties hanging off `AppDelegate`. By observing the coordinator directly here,
-/// SwiftUI knows when to redraw the menu bar item as the accepted word count changes.
+/// plain properties hanging off `AppDelegate`; observing the settings model here redraws it.
 struct MenuBarStatusLabelView: View {
-    @ObservedObject var suggestionCoordinator: SuggestionCoordinator
     @ObservedObject var suggestionSettings: SuggestionSettingsModel
 
     var body: some View {
@@ -25,13 +25,6 @@ struct MenuBarStatusLabelView: View {
                     .accessibilityLabel(inactiveAccessibilityLabel)
             }
 
-            if suggestionSettings.isMenuBarWordCountVisible,
-               let label = WordCountFormatter.compactLabel(
-                   for: suggestionCoordinator.totalTabAcceptedWordCount
-               ) {
-                Text(label)
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-            }
         }
     }
 

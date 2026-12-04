@@ -31,7 +31,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case streamWhileGenerating
     case fadeInSuggestions
     case showFieldIndicator
-    case showWordCount
     case showMenuBarIcon
     case showKeyHint
     case ghostTextColor
@@ -128,7 +127,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .streamWhileGenerating: return "Stream Suggestions While Generating"
         case .fadeInSuggestions: return "Fade In Suggestions"
         case .showFieldIndicator: return "Show Model Status"
-        case .showWordCount: return "Show Word Count in Menu Bar"
         case .showMenuBarIcon: return "Show Cotabby in Menu Bar"
         case .showKeyHint: return "Show Accept-Key Hint"
         case .ghostTextColor: return "Ghost Text Color"
@@ -215,7 +213,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .streamWhileGenerating: return "text.append"
         case .fadeInSuggestions: return "sparkles"
         case .showFieldIndicator: return "dot.viewfinder"
-        case .showWordCount: return "number"
         case .showMenuBarIcon: return "menubar.rectangle"
         case .showKeyHint: return "keyboard"
         case .ghostTextColor: return "paintpalette"
@@ -292,7 +289,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
              .inlineMacros, .onboarding, .resetAllSettings:
             return .general
         case .suggestionDisplay, .streamWhileGenerating, .fadeInSuggestions, .showFieldIndicator,
-             .showWordCount, .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle,
+             .showMenuBarIcon, .showKeyHint, .ghostTextColor, .ghostTextStyle,
              .ghostTextOpacity, .matchHostTextSize, .ghostTextSize, .ghostTextSizeFloor, .ghostTextSizeCeiling:
             return .appearance
         case .emojiPicker, .emojiSkinTone, .emojiPeopleStyle, .emojiHistory:
@@ -344,7 +341,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .streamWhileGenerating: return "Reveal ghost text token by token as the model writes."
         case .fadeInSuggestions: return "Fade new suggestions in smoothly instead of all at once."
         case .showFieldIndicator: return "Show whether Cotabby is thinking or has nothing to suggest."
-        case .showWordCount: return "Count accepted words next to the menu bar icon."
         case .showMenuBarIcon: return "Hide menu bar clutter while Cotabby keeps running."
         case .showKeyHint: return "Show the accept-key badge beside the ghost text."
         case .ghostTextColor: return "Pick the color of the inline suggestion."
@@ -401,7 +397,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .accessibility: return "Required to read the focused field, typing, and the accept key."
         case .screenRecording: return "Optional visual context from the focused window."
         case .performanceTracking: return "Record timing for every model request."
-        case .suggestionQualityStats: return "Shown, accepted, and withheld counters."
+        case .suggestionQualityStats: return "Shown, accepted, and withheld counters, and words accepted with Tab."
         case .resourceUsage: return "Live CPU, memory, and GPU graphs for the app."
         case .recentRequests: return "Latency log of the most recent generations."
         case .checkForUpdates: return "See if a newer Cotabby is available."
@@ -471,9 +467,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         case .showFieldIndicator:
             return ["indicator", "icon", "field", "ready", "dot", "marker", "badge",
                     "show", "hide", "status", "thinking", "working", "busy", "no suggestion"]
-        case .showWordCount:
-            return ["word count", "words", "menu bar", "menubar", "stats", "counter",
-                    "statistics", "show count"]
         case .showMenuBarIcon:
             return ["menu bar", "menubar", "status item", "icon", "hide", "hidden",
                     "clutter", "launch", "reopen", "settings"]
@@ -637,7 +630,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
                     "telemetry", "analytics", "diagnostics", "measure"]
         case .suggestionQualityStats:
             return ["quality", "acceptance", "accepted", "shown", "suppressed", "withheld",
-                    "rate", "stats", "counters", "suggestions"]
+                    "rate", "stats", "counters", "suggestions", "word count", "words", "statistics"]
         case .resourceUsage:
             return ["cpu", "memory", "ram", "gpu", "graphics", "metal", "usage", "resource", "graph",
                     "chart", "live", "load", "monitor"]

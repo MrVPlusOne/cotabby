@@ -80,7 +80,6 @@ struct SuggestionPresentationSettings: Equatable {
     var ghostFontSizeFloor: Double
     var ghostFontSizeCeiling: Double
     var isMenuBarIconVisible: Bool
-    var isMenuBarWordCountVisible: Bool
     var mirrorPreference: MirrorPreference
     var fadeInSuggestions: Bool
     var fadeInDurationSeconds: Double
@@ -234,8 +233,6 @@ extension SuggestionSettingsData {
     var ghostFontSizeCeiling: Double { presentation.ghostFontSizeCeiling }
 
     var isMenuBarIconVisible: Bool { presentation.isMenuBarIconVisible }
-
-    var isMenuBarWordCountVisible: Bool { presentation.isMenuBarWordCountVisible }
 
     var mirrorPreference: MirrorPreference { presentation.mirrorPreference }
 

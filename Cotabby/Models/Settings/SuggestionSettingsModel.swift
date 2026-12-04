@@ -93,9 +93,6 @@ final class SuggestionSettingsModel: ObservableObject {
     /// Whether Cotabby's status item is inserted into the menu bar. The process and suggestion
     /// pipeline remain active when hidden; launching the app again opens Settings as the recovery path.
     @Published private(set) var isMenuBarIconVisible: Bool
-    /// Whether the accepted-word counter is drawn next to the menu bar icon. Off hides the badge
-    /// entirely; the count itself keeps accruing so toggling it back on restores the running total.
-    @Published private(set) var isMenuBarWordCountVisible: Bool
     /// How suggestions are presented (inline ghost text vs popup card vs auto).
     @Published private(set) var mirrorPreference: MirrorPreference
     @Published private(set) var userName: String
@@ -228,7 +225,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
-        isMenuBarWordCountVisible = data.isMenuBarWordCountVisible
         mirrorPreference = data.mirrorPreference
         userName = data.userName
         customRules = data.customRules
@@ -306,7 +302,6 @@ final class SuggestionSettingsModel: ObservableObject {
         isPerformanceTrackingEnabled = data.isPerformanceTrackingEnabled
         isLowPowerModeAutoDisableEnabled = data.isLowPowerModeAutoDisableEnabled
         isMenuBarIconVisible = data.isMenuBarIconVisible
-        isMenuBarWordCountVisible = data.isMenuBarWordCountVisible
         mirrorPreference = data.mirrorPreference
         userName = data.userName
         customRules = data.customRules
@@ -416,7 +411,6 @@ final class SuggestionSettingsModel: ObservableObject {
                 ghostFontSizeFloor: ghostFontSizeFloor,
                 ghostFontSizeCeiling: ghostFontSizeCeiling,
                 isMenuBarIconVisible: isMenuBarIconVisible,
-                isMenuBarWordCountVisible: isMenuBarWordCountVisible,
                 mirrorPreference: mirrorPreference,
                 fadeInSuggestions: fadeInSuggestions,
                 fadeInDurationSeconds: fadeInDurationSeconds,
@@ -785,15 +779,6 @@ final class SuggestionSettingsModel: ObservableObject {
 
         isMenuBarIconVisible = visible
         store.saveMenuBarIconVisible(visible)
-    }
-
-    func setMenuBarWordCountVisible(_ visible: Bool) {
-        guard isMenuBarWordCountVisible != visible else {
-            return
-        }
-
-        isMenuBarWordCountVisible = visible
-        store.saveMenuBarWordCountVisible(visible)
     }
 
     func setMirrorPreference(_ preference: MirrorPreference) {

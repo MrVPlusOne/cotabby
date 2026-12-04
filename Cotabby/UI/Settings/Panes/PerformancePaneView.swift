@@ -13,6 +13,9 @@ struct PerformancePaneView: View {
     @ObservedObject var performanceMetricsStore: PerformanceMetricsStore
     @ObservedObject var qualityMetricsStore: SuggestionQualityMetricsStore
     @ObservedObject var systemMetricsStore: SystemMetricsStore
+    /// Words accepted with Tab, all time (`SuggestionCoordinator` keeps the count). It used to sit
+    /// next to the menu bar icon; Jiayi moved it here to keep the menu bar small.
+    @AppStorage(SuggestionCoordinator.totalTabAcceptedWordCountDefaultsKey) private var acceptedWordCount = 0
 
     var body: some View {
         SettingsPaneScaffold {
@@ -77,6 +80,7 @@ struct PerformancePaneView: View {
             qualityCounterRow(label: "Suggestions shown", value: "\(qualityMetricsStore.counters.shown)")
                 .settingsItem(.suggestionQualityStats)
             qualityCounterRow(label: "Accepted", value: acceptedLabel)
+            qualityCounterRow(label: "Words accepted with Tab", value: acceptedWordCount.formatted())
             qualityCounterRow(label: "Generations", value: "\(qualityMetricsStore.counters.generated)")
             if !topSuppressionReasons.isEmpty {
                 qualityCounterRow(
